@@ -28,11 +28,11 @@ pub struct ClientConfig {
 pub fn default_roots() -> Vec<SyncRoot> {
     vec![
         SyncRoot {
-            prefix: "vita".into(),
+            prefix: "vita-saves".into(),
             path: "ux0:/user/00/savedata".into(),
         },
         SyncRoot {
-            prefix: "psp".into(),
+            prefix: "psp-saves".into(),
             path: "ux0:/pspemu/PSP/SAVEDATA".into(),
         },
         SyncRoot {
@@ -51,7 +51,7 @@ pub fn default_roots() -> Vec<SyncRoot> {
 }
 
 pub fn default_ignore() -> Vec<String> {
-    vec!["VITASHELL".into()]
+    vec!["VITASHELL".into(), "VSYNC0001".into()]
 }
 
 impl Default for ClientConfig {
