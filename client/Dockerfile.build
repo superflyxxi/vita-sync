@@ -22,7 +22,16 @@ COPY Cargo.lock Cargo.toml ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs && \
 	cargo +nightly vita build vpk --release
 
+RUN apk --no-cache add lftp
 ADD . .
 # touch main so it recompiles
 RUN touch src/main.rs && \
 	cargo +nightly vita build vpk --release
+# 2. Convert the compiled ELF into an UNSAFE eboot.bin (omit the -s flag!)
+RUN vita-make-fself -c target/armv7-sony-vita-newlibeabihf/release/vita-save-client.velf target/armv7-sony-vita-newlibeabihf/release/eboot.bin
+# 3. Generate a param.sfo with ATTRIBUTE=32768 (Unsafe / Full ux0 access)
+RUN vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Save Sync" target/armv7-sony-vita-newlibeabihf/release/param.sfo
+# 4. Replace param.sfo inside the generated .vpk (a .vpk is just a standard ZIP file)
+RUN vita-pack-vpk -s target/armv7-sony-vita-newlibeabihf/release/param.sfo \
+	-b target/armv7-sony-vita-newlibeabihf/release/eboot.bin \
+	target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk
