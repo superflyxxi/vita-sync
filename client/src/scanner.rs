@@ -21,7 +21,23 @@ pub struct FileEntry {
     pub modified_since_last_sync: bool,
 }
 
-pub fn build_manifest(roots: &[SyncRoot], last_sync_at: u64) -> Vec<FileEntry> {
+pub fn is_ignored(logical_path: &str, ignore_list: &[String]) -> bool {
+    for pattern in ignore_list {
+        let p = pattern.trim().trim_matches('/');
+        if p.is_empty() {
+            continue;
+        }
+        if logical_path == p
+            || logical_path.starts_with(&format!("{}/", p))
+            || logical_path.split('/').any(|seg| seg == p)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn build_manifest(roots: &[SyncRoot], ignore_list: &[String], last_sync_at: u64) -> Vec<FileEntry> {
     let mut entries = Vec::new();
     for root_cfg in roots {
         let before = entries.len();
@@ -29,6 +45,7 @@ pub fn build_manifest(roots: &[SyncRoot], last_sync_at: u64) -> Vec<FileEntry> {
             &root_cfg.path,
             &root_cfg.path,
             &root_cfg.prefix,
+            ignore_list,
             last_sync_at,
             &mut entries,
         ) {
@@ -51,6 +68,7 @@ fn scan_dir_recursive(
     base: &str,
     current: &str,
     prefix: &str,
+    ignore_list: &[String],
     last_sync_at: u64,
     out: &mut Vec<FileEntry>,
 ) -> io::Result<()> {
@@ -79,16 +97,22 @@ fn scan_dir_recursive(
         };
 
         let child_path = format!("{}/{}", current.trim_end_matches('/'), name);
+        let rel = child_path
+            .strip_prefix(base.trim_end_matches('/'))
+            .unwrap_or(&child_path)
+            .trim_start_matches('/');
+        let logical_path = format!("{}/{}", prefix, rel);
+
+        if is_ignored(&logical_path, ignore_list) {
+            log_msg(&format!("IGNORED: {}\n", logical_path));
+            continue;
+        }
+
         let is_dir = ((entry.d_stat.st_mode as u32) & SCE_S_IFMT) == SCE_S_IFDIR;
 
         if is_dir {
-            let _ = scan_dir_recursive(base, &child_path, prefix, last_sync_at, out);
+            let _ = scan_dir_recursive(base, &child_path, prefix, ignore_list, last_sync_at, out);
         } else {
-            let rel = child_path
-                .strip_prefix(base.trim_end_matches('/'))
-                .unwrap_or(&child_path)
-                .trim_start_matches('/');
-            let logical_path = format!("{}/{}", prefix, rel);
             let size = entry.d_stat.st_size.max(0) as u64;
 
             if let Ok(hash) = hash_file_sha256(Path::new(&child_path)) {

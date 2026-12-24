@@ -1,6 +1,6 @@
 use crate::config::{ClientConfig, SyncRoot};
 use crate::log::log_msg;
-use crate::scanner::FileEntry;
+use crate::scanner::{is_ignored, FileEntry};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -51,18 +51,30 @@ pub fn run_sync(
         .send_json(&req_body)?
         .into_json()?;
 
-    let total_up = diff.to_upload.len();
-    let total_down = diff.to_download.len();
+    let upload_queue: Vec<&String> = diff
+        .to_upload
+        .iter()
+        .filter(|p| !is_ignored(p, &config.ignore))
+        .collect();
+
+    let download_queue: Vec<&String> = diff
+        .to_download
+        .iter()
+        .filter(|p| !is_ignored(p, &config.ignore))
+        .collect();
+
+    let total_up = upload_queue.len();
+    let total_down = download_queue.len();
     log_msg(&format!("Queue: {} upload, {} download\n", total_up, total_down));
 
-    for (i, logical_path) in diff.to_upload.iter().enumerate() {
+    for (i, logical_path) in upload_queue.iter().enumerate() {
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
             upload_file(config, logical_path, &local_path)?;
         }
     }
 
-    for (i, logical_path) in diff.to_download.iter().enumerate() {
+    for (i, logical_path) in download_queue.iter().enumerate() {
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
             log_msg(&format!("[DN {}/{}] {}\n", i + 1, total_down, logical_path));
             download_file_in_place(config, logical_path, &local_path)?;
