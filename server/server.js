@@ -17,7 +17,7 @@ fs.mkdirSync(HISTORY_DIR, { recursive: true });
 
 // Initialize SQLite state database
 const db = new Database(path.join(DATA_DIR, 'sync.db'));
-db.pragma('journal_mode = WAL');
+db.exec('PRAGMA journal_mode = WAL;');
 db.exec(`
   CREATE TABLE IF NOT EXISTS files (
     path TEXT PRIMARY KEY,
