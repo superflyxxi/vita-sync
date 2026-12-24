@@ -9,12 +9,14 @@ RUN BUILDDEPS="git bash curl" && \
 
 ENV VITASDK=/usr/local/vitasdk
 ENV PATH=$VITASDK/bin:$PATH
+ENV RELEASE_DIR=target/armv7-sony-vita-newlibeabihf/release
 
 RUN rustup toolchain install nightly && \
 	rustup component add rust-src --toolchain nightly
-RUN apk --no-cache add musl-dev
+RUN apk --no-cache add musl-dev lftp
 RUN cargo install cargo-vita
 WORKDIR /build
+ENTRYPOINT ["lftp", "-p", "1337", "-e", "cd ux0:; put /build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk; bye"]
 
 # Do this so build dependencies are cached
 COPY Cargo.lock Cargo.toml ./
@@ -22,9 +24,6 @@ COPY Cargo.lock Cargo.toml ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs && \
 	cargo +nightly vita build vpk --release
 
-RUN apk --no-cache add lftp
-ENV RELEASE_DIR=target/armv7-sony-vita-newlibeabihf/release
-ENTRYPOINT ["lftp", "-p", "1337", "-e", "cd ux0:; put /build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk; bye"]
 ADD . .
 # touch main so it recompiles
 # 2. Convert the compiled ELF into an UNSAFE eboot.bin (omit the -s flag!)
