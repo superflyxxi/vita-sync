@@ -198,7 +198,22 @@ app.get('/api/files/*', (req, res) => {
   res.sendFile(resolved.fullPath);
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Vita Save Server listening on http://0.0.0:${PORT}`);
   console.log(`Saves directory: ${SAVES_DIR}`);
 });
+
+function shutdown(signal) {
+  console.log(`\nReceived ${signal}, shutting down...`);
+  server.close(() => {
+    try {
+      db.close();
+    } catch {}
+    process.exit(0);
+  });
+  // Force exit if keep-alive connections hang longer than 2 seconds
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
