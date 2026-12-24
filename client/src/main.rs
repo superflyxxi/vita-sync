@@ -15,8 +15,8 @@ const DEVICE_ID: &str = "vita-oled"; // Change to "vita-tv" on your PS Vita TV
 
 // Logical prefix -> PS Vita ux0 path
 const SYNC_ROOTS: &[(&str, &str)] = &[
-    ("vita", "ux0:user/00/savedata"),
-    ("psp", "ux0:pspemu/PSP/SAVEDATA"),
+    ("vita-saves", "ux0:user/00/savedata"),
+    ("psp-saves", "ux0:pspemu/PSP/SAVEDATA"),
     ("psp-states", "ux0:pspemu/PSP/SAVESTATE"),
     ("retroarch-saves", "ux0:data/retroarch/savefiles"),
     ("retroarch-states", "ux0:data/retroarch/savestates"),
