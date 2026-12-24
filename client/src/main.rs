@@ -1,9 +1,15 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::ffi::{CStr, CString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use vitasdk_sys::psp2::io::dirent::{sceIoDclose, sceIoDopen, sceIoDread};
+use vitasdk_sys::psp2common::kernel::iofilemgr::{
+    SceIoDirent,
+    SceIoAccessMode::{SCE_S_IFDIR, SCE_S_IFMT},
+};
 use vitasdk_sys::psp2::kernel::processmgr::sceKernelExitProcess;
 use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
 use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
@@ -35,11 +41,11 @@ struct ClientConfig {
 fn default_roots() -> Vec<SyncRoot> {
     vec![
         SyncRoot {
-            prefix: "vita-saves".into(),
+            prefix: "vita".into(),
             path: "ux0:/user/00/savedata".into(),
         },
         SyncRoot {
-            prefix: "psp-saves".into(),
+            prefix: "psp".into(),
             path: "ux0:/pspemu/PSP/SAVEDATA".into(),
         },
         SyncRoot {
@@ -125,7 +131,7 @@ fn main() {
 
     let scan_started_at = current_unix_ms();
     let manifest = build_manifest(&config.roots, state.last_sync_at);
-    let _ = append_log(&format!("Scanned {} files\n", manifest.len()));
+    let _ = append_log(&format!("Total scanned files: {}\n", manifest.len()));
 
     match run_sync(&config, state.last_sync_at, &manifest) {
         Ok((up, down, server_time)) => {
@@ -231,52 +237,97 @@ unsafe fn init_vita_net() {
 fn build_manifest(roots: &[SyncRoot], last_sync_at: u64) -> Vec<FileEntry> {
     let mut entries = Vec::new();
     for root_cfg in roots {
-        let root = Path::new(&root_cfg.path);
-        if root.exists() {
-            let _ = scan_dir_recursive(root, root, &root_cfg.prefix, last_sync_at, &mut entries);
+        let before = entries.len();
+        match scan_dir_recursive(
+            &root_cfg.path,
+            &root_cfg.path,
+            &root_cfg.prefix,
+            last_sync_at,
+            &mut entries,
+        ) {
+            Ok(_) => {
+                let count = entries.len() - before;
+                let _ = append_log(&format!(
+                    "OK root: {} ({}) -> {} files\n",
+                    root_cfg.prefix, root_cfg.path, count
+                ));
+            }
+            Err(e) => {
+                let _ = append_log(&format!(
+                    "SKIP root: {} ({}) -> {}\n",
+                    root_cfg.prefix, root_cfg.path, e
+                ));
+            }
         }
     }
     entries
 }
 
 fn scan_dir_recursive(
-    base: &Path,
-    current: &Path,
+    base: &str,
+    current: &str,
     prefix: &str,
     last_sync_at: u64,
     out: &mut Vec<FileEntry>,
 ) -> io::Result<()> {
-    for entry in fs::read_dir(current)? {
-        let entry = entry?;
-        let path = entry.path();
-        let meta = entry.metadata()?;
+    let c_dir = CString::new(current)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid path"))?;
 
-        if meta.is_dir() {
-            scan_dir_recursive(base, &path, prefix, last_sync_at, out)?;
-        } else if meta.is_file() {
-            let rel = path.strip_prefix(base).unwrap_or(&path);
-            let rel_str = rel.to_string_lossy().replace('\\', "/");
-            let logical_path = format!("{}/{}", prefix, rel_str);
+    let dfd = unsafe { sceIoDopen(c_dir.as_ptr()) };
+    if dfd < 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::Other,
+            format!("sceIoDopen failed ({:#x}) on {}", dfd, current),
+        ));
+    }
 
-            let mtime_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
+    loop {
+        let mut entry: SceIoDirent = unsafe { std::mem::zeroed() };
+        let res = unsafe { sceIoDread(dfd, &mut entry) };
+        if res <= 0 {
+            break;
+        }
 
-            let modified_since_last_sync = last_sync_at == 0 || mtime_ms > last_sync_at;
+        let name_cstr = unsafe { CStr::from_ptr(entry.d_name.as_ptr()) };
+        let name = match name_cstr.to_str() {
+            Ok(s) if s != "." && s != ".." => s,
+            _ => continue,
+        };
 
-            if let Ok(hash) = hash_file_sha256(&path) {
-                out.push(FileEntry {
-                    path: logical_path,
-                    sha256: hash,
-                    size: meta.len(),
-                    mtime_ms,
-                    modified_since_last_sync,
-                });
+        let child_path = format!("{}/{}", current.trim_end_matches('/'), name);
+        let is_dir = ((entry.d_stat.st_mode as u32) & SCE_S_IFMT) == SCE_S_IFDIR;
+
+        if is_dir {
+            let _ = scan_dir_recursive(base, &child_path, prefix, last_sync_at, out);
+        } else {
+            let rel = child_path
+                .strip_prefix(base.trim_end_matches('/'))
+                .unwrap_or(&child_path)
+                .trim_start_matches('/');
+            let logical_path = format!("{}/{}", prefix, rel);
+
+            let size = entry.d_stat.st_size.max(0) as u64;
+            let modified_since_last_sync = last_sync_at == 0 || true;
+
+            match hash_file_sha256(Path::new(&child_path)) {
+                Ok(hash) => {
+                    out.push(FileEntry {
+                        path: logical_path,
+                        sha256: hash,
+                        size,
+                        mtime_ms: 0,
+                        modified_since_last_sync,
+                    });
+                }
+                Err(e) => {
+                    let _ = append_log(&format!("HASH ERR: {} -> {}\n", child_path, e));
+                }
             }
         }
+    }
+
+    unsafe {
+        sceIoDclose(dfd);
     }
     Ok(())
 }
