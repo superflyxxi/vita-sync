@@ -21,6 +21,8 @@ pub struct ClientConfig {
     pub device_id: String,
     #[serde(default = "default_roots")]
     pub roots: Vec<SyncRoot>,
+    #[serde(default = "default_ignore")]
+    pub ignore: Vec<String>,
 }
 
 pub fn default_roots() -> Vec<SyncRoot> {
@@ -48,6 +50,10 @@ pub fn default_roots() -> Vec<SyncRoot> {
     ]
 }
 
+pub fn default_ignore() -> Vec<String> {
+    vec!["VITASHELL".into()]
+}
+
 impl Default for ClientConfig {
     fn default() -> Self {
         Self {
@@ -55,6 +61,7 @@ impl Default for ClientConfig {
             api_token: "your-secret-token".into(),
             device_id: "change-me-device-id".into(),
             roots: default_roots(),
+            ignore: default_ignore(),
         }
     }
 }

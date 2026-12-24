@@ -40,7 +40,7 @@ fn main() {
     log_msg(&format!("Loaded last_sync_at: {}\n", state.last_sync_at));
 
     let scan_started_at = current_unix_ms();
-    let manifest = build_manifest(&config.roots, state.last_sync_at);
+    let manifest = build_manifest(&config.roots, &config.ignore, state.last_sync_at);
     log_msg(&format!("Total scanned files: {}\n", manifest.len()));
 
     match run_sync(&config, state.last_sync_at, &manifest) {
