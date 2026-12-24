@@ -15,7 +15,7 @@ const HISTORY_DIR = path.join(DATA_DIR, 'history');
 fs.mkdirSync(SAVES_DIR, { recursive: true });
 fs.mkdirSync(HISTORY_DIR, { recursive: true });
 
-// Initialize SQLite state database
+// Track only current server file hashes and upload timestamps
 const db = new Database(path.join(DATA_DIR, 'sync.db'));
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec(`
@@ -25,12 +25,6 @@ db.exec(`
     size INTEGER NOT NULL,
     updated_by TEXT NOT NULL,
     updated_at INTEGER NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS device_sync_state (
-    device_id TEXT NOT NULL,
-    path TEXT NOT NULL,
-    last_synced_sha256 TEXT NOT NULL,
-    PRIMARY KEY (device_id, path)
   );
 `);
 
@@ -61,68 +55,73 @@ function resolveSafeSavePath(logicalPath) {
 
 /**
  * POST /api/sync/diff
- * Compares client's current file hashes against server state + device's last known hash.
+ * Expects `last_sync_at` from client. If omitted or 0, treats as a full scan.
  */
 app.post('/api/sync/diff', (req, res) => {
-  const { device_id, files } = req.body;
+  const { device_id, last_sync_at, files } = req.body;
   if (!device_id || !Array.isArray(files)) {
     return res.status(400).json({ error: 'Invalid payload' });
   }
 
+  const server_time = Date.now();
+  const isFullScan = last_sync_at === undefined || last_sync_at === null || Number(last_sync_at) <= 0;
+  const sinceTimestamp = isFullScan ? 0 : Number(last_sync_at);
+
   const serverRows = db.prepare('SELECT * FROM files').all();
   const serverMap = new Map(serverRows.map((r) => [r.path, r]));
-
-  const deviceRows = db
-    .prepare('SELECT path, last_synced_sha256 FROM device_sync_state WHERE device_id = ?')
-    .all(device_id);
-  const deviceLastMap = new Map(deviceRows.map((r) => [r.path, r.last_synced_sha256]));
-
   const clientMap = new Map(files.map((f) => [f.path, f]));
+
   const to_upload = [];
   const to_download = [];
 
-  // 1. Check files present on the Vita client
   for (const clientFile of files) {
     const serverFile = serverMap.get(clientFile.path);
-    const lastKnownHash = deviceLastMap.get(clientFile.path);
 
     if (!serverFile) {
-      // Brand new file on this Vita -> upload to server
+      // File exists on Vita but not on server -> upload
       to_upload.push(clientFile.path);
-    } else if (serverFile.sha256 === clientFile.sha256) {
-      // Already identical -> ensure device_sync_state is up to date
-      db.prepare(`
-        INSERT INTO device_sync_state (device_id, path, last_synced_sha256)
-        VALUES (?, ?, ?)
-        ON CONFLICT(device_id, path) DO UPDATE SET last_synced_sha256 = excluded.last_synced_sha256
-      `).run(device_id, clientFile.path, clientFile.sha256);
-    } else if (lastKnownHash === serverFile.sha256) {
-      // Server hasn't changed since this Vita last synced, so this Vita has newer local progress
-      to_upload.push(clientFile.path);
-    } else if (lastKnownHash === clientFile.sha256) {
-      // This Vita hasn't changed locally, while the other Vita uploaded a newer version
+      continue;
+    }
+
+    if (serverFile.sha256 === clientFile.sha256) {
+      // Identical content -> skip
+      continue;
+    }
+
+    if (isFullScan) {
+      // Full scan with differing hashes -> server copy takes precedence
       to_download.push(clientFile.path);
+      continue;
+    }
+
+    const serverChangedSinceScan = serverFile.updated_at > sinceTimestamp;
+    const clientChangedSinceScan = Boolean(clientFile.modified_since_last_sync);
+
+    if (serverChangedSinceScan && !clientChangedSinceScan) {
+      to_download.push(clientFile.path);
+    } else if (clientChangedSinceScan && !serverChangedSinceScan) {
+      to_upload.push(clientFile.path);
     } else {
-      // Both Vitas modified the file independently -> server wins (older server copy is backed up)
+      // Both changed (or neither timestamp triggered) -> server copy wins
       to_download.push(clientFile.path);
     }
   }
 
-  // 2. Check files on the server that don't exist yet on this Vita
+  // Any file on the server missing on this Vita -> download
   for (const [serverPath] of serverMap) {
     if (!clientMap.has(serverPath)) {
       to_download.push(serverPath);
     }
   }
 
-  // Ensure sce_sys/ files download BEFORE game data files on new Vita save folders
+  // Ensure sce_sys/ files download before game data files
   to_download.sort((a, b) => {
     const aSys = a.includes('/sce_sys/') ? 0 : 1;
     const bSys = b.includes('/sce_sys/') ? 0 : 1;
     return aSys - bSys || a.localeCompare(b);
   });
 
-  res.json({ to_upload, to_download });
+  res.json({ server_time, to_upload, to_download });
 });
 
 /**
@@ -151,7 +150,6 @@ app.put('/api/files/*', async (req, res) => {
 
     await fsp.mkdir(path.dirname(fullPath), { recursive: true });
 
-    // Stream request directly to disk while computing SHA-256 on the fly
     const hash = crypto.createHash('sha256');
     let size = 0;
 
@@ -176,12 +174,6 @@ app.put('/api/files/*', async (req, res) => {
         updated_at = excluded.updated_at
     `).run(normalized, sha256, size, deviceId, now);
 
-    db.prepare(`
-      INSERT INTO device_sync_state (device_id, path, last_synced_sha256)
-      VALUES (?, ?, ?)
-      ON CONFLICT(device_id, path) DO UPDATE SET last_synced_sha256 = excluded.last_synced_sha256
-    `).run(deviceId, normalized, sha256);
-
     console.log(`[UPLOAD] ${deviceId} -> ${normalized} (${size} B)`);
     res.status(200).json({ ok: true, sha256, size });
   } catch (err) {
@@ -192,7 +184,7 @@ app.put('/api/files/*', async (req, res) => {
 
 /**
  * GET /api/files/*
- * Streams raw file download to Vita and records the device's synced hash.
+ * Streams raw file download to Vita.
  */
 app.get('/api/files/*', (req, res) => {
   const logicalPath = req.params[0];
