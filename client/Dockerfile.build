@@ -17,13 +17,12 @@ RUN cargo install cargo-vita
 WORKDIR /build
 
 # Do this so build dependencies are cached
-COPY Cargo.toml ./
-RUN mkdir src && \
-    echo "fn main() {}" > src/main.rs && \
-    cargo +nightly vita build elf && \
-    rm -rf src
-ADD . .
+COPY Cargo.lock Cargo.toml ./
+# build lock RUN mkdir src && echo "fn main() {}" > src/main.rs && cargo generate-lockfile
+RUN mkdir src && echo "fn main() {}" > src/main.rs && \
+	cargo +nightly vita build vpk --release
 
+ADD . .
 # touch main so it recompiles
 RUN touch src/main.rs && \
-	cargo +nightly vita build vpk
+	cargo +nightly vita build vpk --release

@@ -1,5 +1,5 @@
 import express from 'express';
-import Database from 'better-sqlite3';
+import { DatabaseSync as Database } from 'node:sqlite';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
