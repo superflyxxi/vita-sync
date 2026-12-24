@@ -1,0 +1,19 @@
+{
+  "branches": ["main"],
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/github",
+      {
+        "assets": [
+          {
+            "path": "artifacts/vita-sync-client.vpk",
+            "label": "PS Vita VPK (${nextRelease.version})"
+          }
+        ]
+      }
+    ]
+  ]
+}
+
