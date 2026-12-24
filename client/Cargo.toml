@@ -13,3 +13,6 @@ vitasdk-sys = "0.1"
 [package.metadata.vita]
 title_id = "VSYNC0001"
 title_name = "Vita Save Sync"
+# Grants full ux0: filesystem access outside ux0:data/
+attributes = 0x00000002
+

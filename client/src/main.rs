@@ -9,10 +9,13 @@ use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
 use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
 use vitasdk_sys::psp2::sysmodule::{sceSysmoduleLoadModule, SceSysmoduleModuleId};
 
-const STATE_DIR: &str = "ux0:data/vita-save-client";
-const CONFIG_FILE: &str = "ux0:data/vita-save-client/config.json";
-const STATE_FILE: &str = "ux0:data/vita-save-client/state.json";
-const LOG_FILE: &str = "ux0:data/vita-save-client/sync.log";
+type DynError = Box<dyn std::error::Error>;
+type SyncResult<T> = Result<T, DynError>;
+
+const STATE_DIR: &str = "ux0:/data/vita-save-client";
+const CONFIG_FILE: &str = "ux0:/data/vita-save-client/config.json";
+const STATE_FILE: &str = "ux0:/data/vita-save-client/state.json";
+const LOG_FILE: &str = "ux0:/data/vita-save-client/sync.log";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct SyncRoot {
@@ -32,24 +35,24 @@ struct ClientConfig {
 fn default_roots() -> Vec<SyncRoot> {
     vec![
         SyncRoot {
-            prefix: "vita".into(),
-            path: "ux0:user/00/savedata".into(),
+            prefix: "vita-saves".into(),
+            path: "ux0:/user/00/savedata".into(),
         },
         SyncRoot {
-            prefix: "psp".into(),
-            path: "ux0:pspemu/PSP/SAVEDATA".into(),
+            prefix: "psp-saves".into(),
+            path: "ux0:/pspemu/PSP/SAVEDATA".into(),
         },
         SyncRoot {
             prefix: "psp-states".into(),
-            path: "ux0:pspemu/PSP/SAVESTATE".into(),
+            path: "ux0:/pspemu/PSP/SAVESTATE".into(),
         },
         SyncRoot {
             prefix: "retroarch-saves".into(),
-            path: "ux0:data/retroarch/savefiles".into(),
+            path: "ux0:/data/retroarch/savefiles".into(),
         },
         SyncRoot {
             prefix: "retroarch-states".into(),
-            path: "ux0:data/retroarch/savestates".into(),
+            path: "ux0:/data/retroarch/savestates".into(),
         },
     ]
 }
@@ -307,7 +310,7 @@ fn run_sync(
     config: &ClientConfig,
     last_sync_at: u64,
     manifest: &[FileEntry],
-) -> Result<(usize, usize, u64), Box<dyn std::error::Error>> {
+) -> SyncResult<(usize, usize, u64)> {
     let diff_url = format!("{}/api/sync/diff", config.server_url);
     let req_body = DiffRequest {
         device_id: config.device_id.clone(),
@@ -337,11 +340,7 @@ fn run_sync(
     Ok((diff.to_upload.len(), diff.to_download.len(), diff.server_time))
 }
 
-fn upload_file(
-    config: &ClientConfig,
-    logical_path: &str,
-    local_path: &Path,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn upload_file(config: &ClientConfig, logical_path: &str, local_path: &Path) -> SyncResult<()> {
     let url = format!("{}/api/files/{}", config.server_url, logical_path);
     let file = File::open(local_path)?;
     ureq::put(&url)
@@ -355,21 +354,24 @@ fn download_file_in_place(
     config: &ClientConfig,
     logical_path: &str,
     local_path: &Path,
-) -> Result<(), Box> {
+) -> SyncResult<()> {
     /*
     if let Some(parent) = local_path.parent() {
         fs::create_dir_all(parent)?;
     }
+
     let url = format!("{}/api/files/{}", config.server_url, logical_path);
     let resp = ureq::get(&url)
         .set("Authorization", &format!("Bearer {}", config.api_token))
         .call()?;
+
     let mut reader = resp.into_reader();
     let mut out_file = OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .open(local_path)?;
+
     let mut buf = [0u8; 8192];
     loop {
         let n = reader.read(&mut buf)?;
