@@ -14,6 +14,8 @@ concurrency:
 jobs:
   determine-version:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # even dry-run needs write permissions for checks
     outputs:
       version: ${{ steps.load_version.outputs.version }}
       is_release: ${{ steps.load_version.outputs.is_release }}
