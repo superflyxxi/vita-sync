@@ -48,7 +48,7 @@ jobs:
               @semantic-release/release-notes-generator
           fi
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Capture release version
@@ -102,7 +102,7 @@ jobs:
       - determine-version
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Determine images
@@ -162,7 +162,7 @@ jobs:
       - determine-version
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Log in to container registry
