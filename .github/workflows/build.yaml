@@ -190,7 +190,7 @@ jobs:
             ${{ vars.PRIVATE_DOCKER_REGISTRY }}/${{ vars.PRIVATE_DOCKER_ORG }}/vita-sync-client:latest \
             /pwd
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: client-bundle
           path: vita-save-client.vpk
