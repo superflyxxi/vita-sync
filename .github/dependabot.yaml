@@ -17,3 +17,7 @@ updates:
     directory: "/client"
     schedule:
       interval: "monthly"
+  - package-ecosystem: "cargo"
+    directory: "/client"
+    schedule:
+      interval: "monthly"
