@@ -43,6 +43,7 @@ jobs:
             npm install --no-save --prefix "$SR_DIR" \
               semantic-release@${SR_VER} \
               @semantic-release/exec \
+              @semantic-release/github \
               @semantic-release/commit-analyzer \
               @semantic-release/release-notes-generator
           fi
