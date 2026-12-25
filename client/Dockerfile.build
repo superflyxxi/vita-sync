@@ -16,7 +16,8 @@ RUN rustup toolchain install nightly && \
 RUN apk --no-cache add musl-dev lftp
 RUN cargo install cargo-vita
 WORKDIR /build
-ENTRYPOINT ["lftp", "-p", "1337", "-e", "cd ux0:; put /build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk; bye"]
+#ENTRYPOINT ["lftp", "-p", "1337", "-e", "cd ux0:; put /build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk; bye"]
+ENTRYPOINT ["cp", "-v", "/build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk"]
 
 # Do this so build dependencies are cached
 COPY Cargo.lock Cargo.toml ./
@@ -34,4 +35,3 @@ RUN touch src/main.rs && \
 	vita-make-fself -c ${RELEASE_DIR}/vita-save-client.velf ${RELEASE_DIR}/eboot.bin && \
 	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Save Sync" ${RELEASE_DIR}/param.sfo && \
 	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin ${RELEASE_DIR}/vita-save-client.vpk
-ENTRYPOINT ["cp", "-v", "/build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk"]
