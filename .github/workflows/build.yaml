@@ -76,6 +76,11 @@ jobs:
             echo "version=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
             echo "is_release=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Print summary
+        if: github.job == 'determine-version'
+        run: |
+          echo "Version: \`${{ steps.load_version.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "Is Release: \`${{ steps.load_version.outputs.is_release }}\`" >> $GITHUB_STEP_SUMMARY
       - name: Download build artifact
         if: github.job == 'release-version'
         uses: actions/download-artifact@v4
