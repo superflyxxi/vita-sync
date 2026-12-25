@@ -175,7 +175,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: client
-          file: ./client/Dockerfile.build
+          file: ./client/Dockerfile
           push: ${{ needs.determine-version.outputs.is_release }}
           load: false
           cache-to: type=inline 
