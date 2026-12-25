@@ -61,8 +61,8 @@ jobs:
             --dry-run \
             -p @semantic-release/commit-analyzer \
             -p @semantic-release/release-notes-generator \
-            -p @semantic-release/exec --verify-release-cmd 'echo "RELEASE_VERSION=${nextRelease.version}" > .release.env' \
-            -p @semantic-release/github
+            -p @semantic-release/github \
+            -p @semantic-release/exec --verify-release-cmd 'echo "RELEASE_VERSION=${nextRelease.version}" > .release.env'
       - name: Load release version
         if: github.job == 'determine-version'
         id: load_version
@@ -94,10 +94,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          "$SR_DIR/node_modules/.bin/semantic-release" \
-            -p @semantic-release/commit-analyzer \
-            -p @semantic-release/release-notes-generator \
-            -p '["@semantic-release/github", {"assets": [{"path": "artifacts/*"}]}]'
+          "$SR_DIR/node_modules/.bin/semantic-release"
 
   build-server:
     runs-on: ubuntu-latest
