@@ -84,7 +84,7 @@ jobs:
           echo "Is Release: \`${{ steps.load_version.outputs.is_release }}\`" >> $GITHUB_STEP_SUMMARY
       - name: Download build artifact
         if: github.job == 'release-version'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: client-bundle
           path: artifacts/  # Places vita-sync-client.vpk inside ./artifacts/
