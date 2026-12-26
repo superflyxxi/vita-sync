@@ -3,10 +3,10 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-pub const STATE_DIR: &str = "ux0:/data/vita-save-client";
-pub const CONFIG_FILE: &str = "ux0:/data/vita-save-client/config.json";
-pub const STATE_FILE: &str = "ux0:/data/vita-save-client/state.json";
-pub const LOG_FILE: &str = "ux0:/data/vita-save-client/sync.log";
+pub const STATE_DIR: &str = "ux0:/data/vita-sync";
+pub const CONFIG_FILE: &str = "ux0:/data/vita-sync/config.json";
+pub const STATE_FILE: &str = "ux0:/data/vita-sync/state.json";
+pub const LOG_FILE: &str = "ux0:/data/vita-sync/sync.log";
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct SyncRoot {

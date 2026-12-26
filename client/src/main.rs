@@ -60,7 +60,7 @@ fn main() {
                     set_status(AppStatus::Error(format!("SAVE FAILED: {}", e)));
                 } else {
                     set_status(AppStatus::Success("CONFIG SAVED!".into()));
-                    log_msg("Saved config.json to ux0:/data/vita-save-client/\n");
+                    log_msg("Saved config.json to ux0:/data/vita-sync/\n");
                 }
             }
             Action::Exit => {
