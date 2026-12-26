@@ -109,9 +109,9 @@ jobs:
         id: images
         shell: bash
         run: |
-          IMAGES="vita-save-server:${{ needs.determine-version.outputs.version }}"
+          IMAGES="vita-sync-server:${{ needs.determine-version.outputs.version }}"
           if [[ "${{ needs.determine-version.outputs.is_release }}" == "true" ]]; then
-            IMAGES="${IMAGES},vita-save-server:latest"
+            IMAGES="${IMAGES},vita-sync-server:latest"
           fi
           echo "images=${IMAGES}" >> "$GITHUB_OUTPUT"
       - name: Log in to container registry

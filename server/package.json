@@ -1,5 +1,5 @@
 {
-  "name": "vita-save-server",
+  "name": "vita-sync-server",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
