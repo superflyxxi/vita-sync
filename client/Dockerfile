@@ -32,5 +32,5 @@ RUN sed -i -e "s/^version = \".*\"/version = \"${APP_VERSION}\"/" Cargo.toml && 
 	touch src/main.rs && \
 	cargo +nightly vita build vpk --release && \
 	vita-make-fself -c ${RELEASE_DIR}/vita-sync.velf ${RELEASE_DIR}/eboot.bin && \
-	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Save Sync" ${RELEASE_DIR}/param.sfo && \
+	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Sync" ${RELEASE_DIR}/param.sfo && \
 	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin ${RELEASE_DIR}/vita-sync.vpk
