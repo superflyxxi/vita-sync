@@ -144,6 +144,8 @@ jobs:
           echo "server_images=$IMAGES" >> "$GITHUB_OUTPUT"
       - name: Build server image
         uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: server
           file: ./server/Dockerfile
@@ -183,6 +185,8 @@ jobs:
           password: ${{ secrets.PRIVATE_DOCKER_PASSWORD }}
       - name: Build client
         uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: client
           file: ./client/Dockerfile
