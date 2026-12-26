@@ -1,4 +1,3 @@
-use crate::log::log_msg;
 use std::ffi::{c_void, CString};
 use std::ptr;
 use std::sync::Mutex;
@@ -56,7 +55,6 @@ unsafe fn alloc_mem(name: &str, mem_type: u32, size: u32) -> *mut c_void {
     let c_name = CString::new(name).unwrap();
     let uid = sceKernelAllocMemBlock(c_name.as_ptr(), mem_type, size, ptr::null_mut());
     if uid < 0 {
-        log_msg(&format!("GXM alloc {} failed: {:#x}\n", name, uid));
         return ptr::null_mut();
     }
     let mut base: *mut c_void = ptr::null_mut();
@@ -76,7 +74,6 @@ pub unsafe fn init_gxm(fb0: *mut u32, fb1: *mut u32, single_fb_size: usize) {
     init_params.parameterBufferSize = 4 * 1024 * 1024;
 
     let res = sceGxmInitialize(&init_params);
-    log_msg(&format!("sceGxmInitialize: {:#x}\n", res));
 
     let host_mem = alloc_mem("gxm_host", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE, 2 * 1024 * 1024);
     let vdm_ring = alloc_mem("gxm_vdm", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW, 256 * 1024);

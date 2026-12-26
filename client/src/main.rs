@@ -41,13 +41,10 @@ fn main() {
         state.last_sync_at.to_string()
     };
 
-    log_msg("1. Calling init_vita_modules...\n");
     unsafe {
         init_vita_modules();
     }
-    log_msg("2. init_vita_modules OK, calling init_ui...\n");
     init_ui(&config, &last_sync_label);
-    log_msg("3. init_ui OK!\n");
 
     if config.device_id != "change-me-device-id" {
         execute_sync(&config, &mut state, false);
@@ -132,7 +129,6 @@ unsafe fn init_vita_modules() {
     let mut init_param: SceAppUtilInitParam = std::mem::zeroed();
     let mut boot_param: SceAppUtilBootParam = std::mem::zeroed();
     let app_util_res = sceAppUtilInit(&mut init_param, &mut boot_param);
-    log_msg(&format!("sceAppUtilInit: {:#x}\n", app_util_res));
 
     sceSysmoduleLoadModule(SceSysmoduleModuleId::SCE_SYSMODULE_NET);
     let layout = std::alloc::Layout::from_size_align(1024 * 1024, 64).unwrap();

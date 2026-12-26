@@ -1,7 +1,6 @@
 use crate::config::ClientConfig;
 use crate::font::glyph_8x8;
 use crate::ime::open_system_keyboard;
-use crate::log_msg;
 use std::collections::VecDeque;
 use std::ffi::{c_void, CString};
 use std::sync::Mutex;
@@ -238,7 +237,6 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
 
 impl UiState {
     unsafe fn new(cfg: &ClientConfig, last_sync_str: &str) -> Option<Self> {
-        crate::log::log_msg("2a. Allocating fb0 and fb1...\n");
         let single_fb_size = (SCREEN_STRIDE * SCREEN_H * 4 + 0x3ffff) & !0x3ffff;
 
         let name0 = CString::new("vita_sync_fb0").ok()?;
@@ -255,7 +253,6 @@ impl UiState {
             single_fb_size as u32,
             std::ptr::null_mut(),
         );
-        crate::log::log_msg(&format!("2b. uid0={:#x}, uid1={:#x}\n", uid0, uid1));
         if uid0 < 0 || uid1 < 0 {
             return None;
         }
@@ -272,9 +269,7 @@ impl UiState {
         let fb0 = base0 as *mut u32;
         let fb1 = base1 as *mut u32;
 
-        crate::log::log_msg("2c. Calling init_gxm...\n");
         crate::gxm::init_gxm(fb0, fb1, single_fb_size);
-        crate::log::log_msg("2d. init_gxm returned, creating UiState...\n");
 
         let mut ui = Self {
             fb_ptrs: [fb0, fb1],
