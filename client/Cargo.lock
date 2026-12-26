@@ -425,9 +425,9 @@ dependencies = [
 
 [[package]]
 name = "vitasdk-sys"
-version = "0.1.1"
+version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bebae796ad3446f6bf7ae499fba96257fce0da93ed9a337d20bfedaab6f88e9"
+checksum = "665d8a491ad572e0ebc103846c4a51e66b641c942391b7241f91c413a3a301a9"
 
 [[package]]
 name = "writeable"

@@ -8,7 +8,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 ureq = { version = "2.10", default-features = false, features = ["json"] }
-vitasdk-sys = "0.1"
+vitasdk-sys = "0.3"
 
 [package.metadata.vita]
 title_id = "VSYNC0001"
