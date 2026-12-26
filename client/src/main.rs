@@ -1,11 +1,15 @@
 mod config;
+mod font;
+mod gxm;
+mod ime;
 mod log;
 mod scanner;
 mod sync;
 mod ui;
-mod font;
 
-use config::{load_or_init_config, load_state, save_config, save_state, ClientConfig, LOG_FILE, STATE_DIR};
+use config::{
+    load_or_init_config, load_state, save_config, save_state, ClientConfig, LOG_FILE, STATE_DIR,
+};
 use log::log_msg;
 use scanner::build_manifest;
 use std::fs;
@@ -16,6 +20,10 @@ use vitasdk_sys::psp2::kernel::processmgr::sceKernelExitProcess;
 use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
 use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
 use vitasdk_sys::psp2::sysmodule::{sceSysmoduleLoadModule, SceSysmoduleModuleId};
+use vitasdk_sys::psp2::apputil::{sceAppUtilInit, SceAppUtilBootParam, SceAppUtilInitParam};
+
+#[no_mangle]
+pub static _newlib_heap_size_user: u32 = 16 * 1024 * 1024;
 
 fn main() {
     let _ = fs::create_dir_all(STATE_DIR);
@@ -33,11 +41,13 @@ fn main() {
         state.last_sync_at.to_string()
     };
 
-    init_ui(&config, &last_sync_label);
-    log_msg("Initializing Vita network...\n");
+    log_msg("1. Calling init_vita_modules...\n");
     unsafe {
-        init_vita_net();
+        init_vita_modules();
     }
+    log_msg("2. init_vita_modules OK, calling init_ui...\n");
+    init_ui(&config, &last_sync_label);
+    log_msg("3. init_ui OK!\n");
 
     if config.device_id != "change-me-device-id" {
         execute_sync(&config, &mut state, false);
@@ -118,7 +128,12 @@ fn current_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-unsafe fn init_vita_net() {
+unsafe fn init_vita_modules() {
+    let mut init_param: SceAppUtilInitParam = std::mem::zeroed();
+    let mut boot_param: SceAppUtilBootParam = std::mem::zeroed();
+    let app_util_res = sceAppUtilInit(&mut init_param, &mut boot_param);
+    log_msg(&format!("sceAppUtilInit: {:#x}\n", app_util_res));
+
     sceSysmoduleLoadModule(SceSysmoduleModuleId::SCE_SYSMODULE_NET);
     let layout = std::alloc::Layout::from_size_align(1024 * 1024, 64).unwrap();
     let mem = std::alloc::alloc(layout);
