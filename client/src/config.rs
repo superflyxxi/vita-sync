@@ -95,6 +95,11 @@ pub fn load_or_init_config() -> Result<ClientConfig, String> {
     Ok(cfg)
 }
 
+pub fn save_config(cfg: &ClientConfig) -> io::Result<()> {
+    let json = serde_json::to_string_pretty(cfg)?;
+    fs::write(CONFIG_FILE, json)
+}
+
 pub fn load_state() -> ClientState {
     fs::read_to_string(STATE_FILE)
         .ok()

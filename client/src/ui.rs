@@ -1,3 +1,4 @@
+use crate::config::ClientConfig;
 use std::collections::VecDeque;
 use std::ffi::{c_void, CString};
 use std::sync::Mutex;
@@ -8,6 +9,7 @@ use vitasdk_sys::psp2::display::{
 };
 use vitasdk_sys::psp2::kernel::sysmem::{sceKernelAllocMemBlock, sceKernelGetMemBlockBase};
 use vitasdk_sys::psp2common::kernel::sysmem::SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW;
+use crate::font::glyph_8x8;
 
 const SCREEN_W: usize = 960;
 const SCREEN_H: usize = 544;
@@ -15,14 +17,22 @@ const SCREEN_STRIDE: usize = 960;
 const MAX_LOGS: usize = 20;
 const MAX_COLS: usize = 56;
 
-// ABGR Color Palette
 const BG_COLOR: u32 = 0xFF1E1A16;
 const HEADER_BG: u32 = 0xFF332922;
-const BTN_ACTIVE: u32 = 0xFF8C5A2B;
-const BTN_DISABLED: u32 = 0xFF2B2623;
+const TAB_ACTIVE: u32 = 0xFF8C5A2B;
+const ROW_SELECTED: u32 = 0xFF4A3B30;
+const KEY_BG: u32 = 0xFF2D2723;
+const KEY_SEL: u32 = 0xFF8C5A2B;
 const TEXT_WHITE: u32 = 0xFFF2F2F2;
 const TEXT_MUTED: u32 = 0xFFA09890;
 const TEXT_ACCENT: u32 = 0xFF5CE68A;
+
+const OSK_ROWS: &[&[&str]] = &[
+    &["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "_"],
+    &["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", ":", "/"],
+    &["a", "s", "d", "f", "g", "h", "j", "k", "l", ".", ",", "@"],
+    &["z", "x", "c", "v", "b", "n", "m", "!", "?", "BKSP", "CLEAR", "DONE"],
+];
 
 static UI_STATE: Mutex<Option<UiState>> = Mutex::new(None);
 
@@ -34,11 +44,38 @@ pub enum AppStatus {
     Error(String),
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Sync,
+    Config,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum EditTarget {
+    DeviceId,
+    ServerUrl,
+    ApiToken,
+    AddIgnore,
+}
+
+struct OskEditor {
+    target: EditTarget,
+    title: String,
+    buffer: String,
+    row: usize,
+    col: usize,
+}
+
 struct UiState {
     fb_ptrs: [*mut u32; 2],
     active_idx: usize,
+    tab: Tab,
+    config_cursor: usize,
+    osk: Option<OskEditor>,
     device_id: String,
     server_url: String,
+    api_token: String,
+    ignore_list: Vec<String>,
     last_sync_str: String,
     status: AppStatus,
     logs: VecDeque<String>,
@@ -46,15 +83,78 @@ struct UiState {
 
 unsafe impl Send for UiState {}
 
+pub enum Action {
+    None,
+    TriggerSync,
+    TriggerFullSync,
+    SaveConfig(ClientConfig),
+    Exit,
+}
+
+pub fn init_ui(cfg: &ClientConfig, last_sync_str: &str) {
+    unsafe {
+        if let Ok(mut guard) = UI_STATE.lock() {
+            *guard = UiState::new(cfg, last_sync_str);
+        }
+    }
+}
+
+pub fn set_status(status: AppStatus) {
+    if let Ok(mut guard) = UI_STATE.lock() {
+        if let Some(ui) = guard.as_mut() {
+            ui.status = status;
+            ui.redraw();
+        }
+    }
+}
+
+pub fn set_last_sync(last_sync_str: &str) {
+    if let Ok(mut guard) = UI_STATE.lock() {
+        if let Some(ui) = guard.as_mut() {
+            ui.last_sync_str = last_sync_str.to_string();
+            ui.redraw();
+        }
+    }
+}
+
+pub fn ui_log(msg: &str) {
+    if let Ok(mut guard) = UI_STATE.lock() {
+        if let Some(ui) = guard.as_mut() {
+            ui.push_log(msg);
+        }
+    }
+}
+
+pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
+    let mut pad: SceCtrlData = unsafe { std::mem::zeroed() };
+    unsafe {
+        sceCtrlPeekBufferPositive(0, &mut pad, 1);
+    }
+    let pressed = pad.buttons & !(*prev_buttons);
+    *prev_buttons = pad.buttons;
+
+    if pressed == 0 {
+        return Action::None;
+    }
+
+    let mut action = Action::None;
+    if let Ok(mut guard) = UI_STATE.lock() {
+        if let Some(ui) = guard.as_mut() {
+            action = ui.handle_input(pressed, cfg);
+            ui.redraw();
+        }
+    }
+    action
+}
+
 impl UiState {
-    unsafe fn new(device_id: &str, server_url: &str, last_sync_str: &str) -> Option<Self> {
+    unsafe fn new(cfg: &ClientConfig, last_sync_str: &str) -> Option<Self> {
         let single_fb_size = (SCREEN_STRIDE * SCREEN_H * 4 + 0x3ffff) & !0x3ffff;
-        let total_size = single_fb_size * 2;
         let name = CString::new("vita_sync_fb").ok()?;
         let uid = sceKernelAllocMemBlock(
             name.as_ptr(),
             SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
-            total_size as u32,
+            (single_fb_size * 2) as u32,
             std::ptr::null_mut(),
         );
         if uid < 0 {
@@ -71,14 +171,168 @@ impl UiState {
         let mut ui = Self {
             fb_ptrs: [fb0, fb1],
             active_idx: 0,
-            device_id: device_id.to_string(),
-            server_url: server_url.to_string(),
+            tab: Tab::Sync,
+            config_cursor: 0,
+            osk: None,
+            device_id: cfg.device_id.clone(),
+            server_url: cfg.server_url.clone(),
+            api_token: cfg.api_token.clone(),
+            ignore_list: cfg.ignore.clone(),
             last_sync_str: last_sync_str.to_string(),
             status: AppStatus::Idle,
             logs: VecDeque::with_capacity(MAX_LOGS),
         };
         ui.redraw();
         Some(ui)
+    }
+
+    fn handle_input(&mut self, pressed: u32, cfg: &mut ClientConfig) -> Action {
+        let is_btn = |b: u32| (pressed & b) != 0;
+
+        // 1. If On-Screen Keyboard is open, route D-pad & face buttons to it
+        if let Some(mut osk) = self.osk.take() {
+            if is_btn(SceCtrlButtons::SCE_CTRL_UP) && osk.row > 0 {
+                osk.row -= 1;
+            } else if is_btn(SceCtrlButtons::SCE_CTRL_DOWN) && osk.row + 1 < OSK_ROWS.len() {
+                osk.row += 1;
+            } else if is_btn(SceCtrlButtons::SCE_CTRL_LEFT) && osk.col > 0 {
+                osk.col -= 1;
+            } else if is_btn(SceCtrlButtons::SCE_CTRL_RIGHT) && osk.col + 1 < OSK_ROWS[osk.row].len() {
+                osk.col += 1;
+            } else if is_btn(SceCtrlButtons::SCE_CTRL_SQUARE) {
+                osk.buffer.pop();
+            } else if is_btn(SceCtrlButtons::SCE_CTRL_CIRCLE) {
+                // Cancel edit without saving
+                return Action::None;
+            } else if is_btn(SceCtrlButtons::SCE_CTRL_CROSS) {
+                let key = OSK_ROWS[osk.row][osk.col];
+                match key {
+                    "BKSP" => {
+                        osk.buffer.pop();
+                    }
+                    "CLEAR" => {
+                        osk.buffer.clear();
+                    }
+                    "DONE" => {
+                        let val = osk.buffer.trim().to_string();
+                        match osk.target {
+                            EditTarget::DeviceId if !val.is_empty() => cfg.device_id = val,
+                            EditTarget::ServerUrl if !val.is_empty() => {
+                                cfg.server_url = val.trim_end_matches('/').to_string();
+                            }
+                            EditTarget::ApiToken if !val.is_empty() => cfg.api_token = val,
+                            EditTarget::AddIgnore if !val.is_empty() => {
+                                if !cfg.ignore.contains(&val) {
+                                    cfg.ignore.push(val);
+                                }
+                            }
+                            _ => {}
+                        }
+                        self.sync_from_config(cfg);
+                        return Action::SaveConfig(ClientConfig {
+                            server_url: cfg.server_url.clone(),
+                            api_token: cfg.api_token.clone(),
+                            device_id: cfg.device_id.clone(),
+                            roots: cfg.roots.clone(),
+                            ignore: cfg.ignore.clone(),
+                        });
+                    }
+                    ch => osk.buffer.push_str(ch),
+                }
+            }
+            self.osk = Some(osk);
+            return Action::None;
+        }
+
+        // 2. Global L / R tab switching
+        if is_btn(SceCtrlButtons::SCE_CTRL_LTRIGGER) {
+            self.tab = Tab::Sync;
+            return Action::None;
+        }
+        if is_btn(SceCtrlButtons::SCE_CTRL_RTRIGGER) {
+            self.tab = Tab::Config;
+            return Action::None;
+        }
+        if is_btn(SceCtrlButtons::SCE_CTRL_CIRCLE) {
+            return Action::Exit;
+        }
+
+        // 3. Per-Tab Controls
+        match self.tab {
+            Tab::Sync => {
+                if is_btn(SceCtrlButtons::SCE_CTRL_CROSS) {
+                    return Action::TriggerSync;
+                }
+                if is_btn(SceCtrlButtons::SCE_CTRL_TRIANGLE) {
+                    return Action::TriggerFullSync;
+                }
+            }
+            Tab::Config => {
+                // Items: 0=DeviceId, 1=ServerUrl, 2=ApiToken, 3=AddIgnore, 4..=Existing Ignores
+                let total_items = 4 + cfg.ignore.len();
+                if is_btn(SceCtrlButtons::SCE_CTRL_UP) && self.config_cursor > 0 {
+                    self.config_cursor -= 1;
+                } else if is_btn(SceCtrlButtons::SCE_CTRL_DOWN) && self.config_cursor + 1 < total_items {
+                    self.config_cursor += 1;
+                } else if is_btn(SceCtrlButtons::SCE_CTRL_CROSS) {
+                    match self.config_cursor {
+                        0 => self.osk = Some(OskEditor {
+                            target: EditTarget::DeviceId,
+                            title: "EDIT DEVICE ID".into(),
+                            buffer: cfg.device_id.clone(),
+                            row: 1,
+                            col: 0,
+                        }),
+                        1 => self.osk = Some(OskEditor {
+                            target: EditTarget::ServerUrl,
+                            title: "EDIT SERVER URL".into(),
+                            buffer: cfg.server_url.clone(),
+                            row: 1,
+                            col: 0,
+                        }),
+                        2 => self.osk = Some(OskEditor {
+                            target: EditTarget::ApiToken,
+                            title: "EDIT API TOKEN".into(),
+                            buffer: cfg.api_token.clone(),
+                            row: 1,
+                            col: 0,
+                        }),
+                        3 => self.osk = Some(OskEditor {
+                            target: EditTarget::AddIgnore,
+                            title: "ADD IGNORE PATTERN".into(),
+                            buffer: String::new(),
+                            row: 1,
+                            col: 0,
+                        }),
+                        _ => {}
+                    }
+                } else if is_btn(SceCtrlButtons::SCE_CTRL_TRIANGLE) && self.config_cursor >= 4 {
+                    let idx = self.config_cursor - 4;
+                    if idx < cfg.ignore.len() {
+                        cfg.ignore.remove(idx);
+                        if self.config_cursor >= 4 + cfg.ignore.len() && self.config_cursor > 0 {
+                            self.config_cursor -= 1;
+                        }
+                        self.sync_from_config(cfg);
+                        return Action::SaveConfig(ClientConfig {
+                            server_url: cfg.server_url.clone(),
+                            api_token: cfg.api_token.clone(),
+                            device_id: cfg.device_id.clone(),
+                            roots: cfg.roots.clone(),
+                            ignore: cfg.ignore.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        Action::None
+    }
+
+    fn sync_from_config(&mut self, cfg: &ClientConfig) {
+        self.device_id = cfg.device_id.clone();
+        self.server_url = cfg.server_url.clone();
+        self.api_token = cfg.api_token.clone();
+        self.ignore_list = cfg.ignore.clone();
     }
 
     fn back_buf(&self) -> *mut u32 {
@@ -102,59 +356,35 @@ impl UiState {
 
     fn redraw(&mut self) {
         let target_idx = 1 - self.active_idx;
-        let target_ptr = self.fb_ptrs[target_idx];
-        if target_ptr.is_null() {
+        if self.fb_ptrs[target_idx].is_null() {
             return;
         }
         unsafe {
-            // 1. Draw the entire frame into the off-screen back buffer
             self.fill_rect(0, 0, SCREEN_W, SCREEN_H, BG_COLOR);
 
-            self.fill_rect(0, 0, SCREEN_W, 56, HEADER_BG);
-            self.draw_text(20, 12, "VITA SAVE SYNC", TEXT_WHITE);
-            self.draw_text(
-                20,
-                34,
-                &format!("DEVICE: {} | {}", self.device_id, self.server_url),
-                TEXT_MUTED,
-            );
+            // Top Tab Bar
+            self.fill_rect(0, 0, SCREEN_W, 52, HEADER_BG);
+            let sync_bg = if self.tab == Tab::Sync { TAB_ACTIVE } else { HEADER_BG };
+            let cfg_bg = if self.tab == Tab::Config { TAB_ACTIVE } else { HEADER_BG };
+            self.fill_rect(16, 8, 220, 36, sync_bg);
+            self.fill_rect(248, 8, 240, 36, cfg_bg);
+            self.draw_text(28, 18, "[L] SYNC", TEXT_WHITE);
+            self.draw_text(260, 18, "[R] CONFIG", TEXT_WHITE);
+            self.draw_text(540, 18, &format!("DEV: {}", self.device_id), TEXT_MUTED);
 
-            let is_busy = self.status == AppStatus::Syncing;
-            let btn_color = if is_busy { BTN_DISABLED } else { BTN_ACTIVE };
-            self.fill_rect(20, 72, 280, 42, btn_color);
-            let btn_label = if is_busy {
-                "  SYNCING..."
+            if let Some(osk) = &self.osk {
+                self.draw_osk(osk);
             } else {
-                "[X] SYNC NOW"
-            };
-            self.draw_text(32, 85, btn_label, TEXT_WHITE);
-
-            self.draw_text(320, 76, "[TRIANGLE] FULL RESCAN", TEXT_MUTED);
-            self.draw_text(320, 98, "[CIRCLE] EXIT", TEXT_MUTED);
-
-            let (status_text, status_color) = match &self.status {
-                AppStatus::Idle => (
-                    format!("STATUS: READY (LAST SYNC: {})", self.last_sync_str),
-                    TEXT_MUTED,
-                ),
-                AppStatus::Syncing => ("STATUS: SYNCING IN PROGRESS...".to_string(), TEXT_ACCENT),
-                AppStatus::Success(msg) => (format!("STATUS: {}", msg), TEXT_ACCENT),
-                AppStatus::Error(err) => (format!("ERROR: {}", err), 0xFF5555FF),
-            };
-            self.draw_text(20, 128, &status_text, status_color);
-
-            self.fill_rect(20, 154, SCREEN_W - 40, 2, HEADER_BG);
-
-            for (i, line) in self.logs.iter().enumerate() {
-                let y = 168 + i * 18;
-                self.draw_text(20, y, line, TEXT_WHITE);
+                match self.tab {
+                    Tab::Sync => self.draw_sync_tab(),
+                    Tab::Config => self.draw_config_tab(),
+                }
             }
 
-            // 2. Wait for VBlank and swap the completed back buffer to the display
             sceDisplayWaitVblankStart();
             let fb = SceDisplayFrameBuf {
                 size: std::mem::size_of::<SceDisplayFrameBuf>() as u32,
-                base: target_ptr as *mut c_void,
+                base: self.fb_ptrs[target_idx] as *mut c_void,
                 pitch: SCREEN_STRIDE as u32,
                 pixelformat: SceDisplayPixelFormat::SCE_DISPLAY_PIXELFORMAT_A8B8G8R8,
                 width: SCREEN_W as u32,
@@ -162,6 +392,101 @@ impl UiState {
             };
             sceDisplaySetFrameBuf(&fb, SceDisplaySetBufSync::SCE_DISPLAY_SETBUF_NEXTFRAME);
             self.active_idx = target_idx;
+        }
+    }
+
+    unsafe fn draw_sync_tab(&self) {
+        let is_busy = self.status == AppStatus::Syncing;
+        let btn_color = if is_busy { KEY_BG } else { TAB_ACTIVE };
+        self.fill_rect(20, 68, 280, 42, btn_color);
+        self.draw_text(
+            32,
+            81,
+            if is_busy { "  SYNCING..." } else { "[X] SYNC NOW" },
+            TEXT_WHITE,
+        );
+
+        self.draw_text(320, 72, "[TRIANGLE] FULL RESCAN", TEXT_MUTED);
+        self.draw_text(320, 94, "[CIRCLE] EXIT", TEXT_MUTED);
+
+        let (status_text, status_color) = match &self.status {
+            AppStatus::Idle => (format!("READY (LAST: {})", self.last_sync_str), TEXT_MUTED),
+            AppStatus::Syncing => ("SYNCING IN PROGRESS...".into(), TEXT_ACCENT),
+            AppStatus::Success(msg) => (msg.clone(), TEXT_ACCENT),
+            AppStatus::Error(err) => (format!("ERROR: {}", err), 0xFF5555FF),
+        };
+        self.draw_text(20, 124, &status_text, status_color);
+        self.fill_rect(20, 150, SCREEN_W - 40, 2, HEADER_BG);
+
+        for (i, line) in self.logs.iter().enumerate() {
+            self.draw_text(20, 164 + i * 18, line, TEXT_WHITE);
+        }
+    }
+
+    unsafe fn draw_config_tab(&self) {
+        self.draw_text(
+            20,
+            66,
+            "[X] EDIT / ADD   [TRIANGLE] DELETE IGNORE   [O] EXIT",
+            TEXT_MUTED,
+        );
+
+        let masked_tok = if self.api_token.len() > 4 {
+            format!("{}****", &self.api_token[..4])
+        } else {
+            "****".into()
+        };
+
+        let rows = [
+            format!("DEVICE ID : {}", self.device_id),
+            format!("SERVER URL: {}", self.server_url),
+            format!("API TOKEN : {}", masked_tok),
+            "+ ADD IGNORE PATTERN...".to_string(),
+        ];
+
+        for (i, label) in rows.iter().enumerate() {
+            let y = 100 + i * 32;
+            if self.config_cursor == i {
+                self.fill_rect(16, y - 4, SCREEN_W - 32, 26, ROW_SELECTED);
+            }
+            let color = if i == 3 { TEXT_ACCENT } else { TEXT_WHITE };
+            self.draw_text(24, y, label, color);
+        }
+
+        self.draw_text(20, 240, "IGNORED PATHS:", TEXT_MUTED);
+        for (idx, pat) in self.ignore_list.iter().take(9).enumerate() {
+            let row_idx = 4 + idx;
+            let y = 268 + idx * 28;
+            if self.config_cursor == row_idx {
+                self.fill_rect(16, y - 4, SCREEN_W - 32, 24, ROW_SELECTED);
+            }
+            self.draw_text(36, y, &format!("- {}", pat), TEXT_WHITE);
+        }
+    }
+
+    unsafe fn draw_osk(&self, osk: &OskEditor) {
+        self.draw_text(24, 72, &osk.title, TEXT_ACCENT);
+        self.fill_rect(20, 102, SCREEN_W - 40, 38, HEADER_BG);
+        self.draw_text(30, 113, &format!("{}_", osk.buffer), TEXT_WHITE);
+        self.draw_text(
+            24,
+            152,
+            "[D-PAD] MOVE   [X] SELECT   [SQUARE] BKSP   [O] CANCEL",
+            TEXT_MUTED,
+        );
+
+        for (r, keys) in OSK_ROWS.iter().enumerate() {
+            for (c, &key) in keys.iter().enumerate() {
+                let x = 20 + c * 77;
+                let y = 190 + r * 64;
+                let bg = if r == osk.row && c == osk.col {
+                    KEY_SEL
+                } else {
+                    KEY_BG
+                };
+                self.fill_rect(x, y, 72, 52, bg);
+                self.draw_text(x + 6, y + 18, key, TEXT_WHITE);
+            }
         }
     }
 
@@ -203,123 +528,3 @@ impl UiState {
         }
     }
 }
-
-
-pub fn init_ui(device_id: &str, server_url: &str, last_sync_str: &str) {
-    unsafe {
-        if let Ok(mut guard) = UI_STATE.lock() {
-            *guard = UiState::new(device_id, server_url, last_sync_str);
-        }
-    }
-}
-
-pub fn set_status(status: AppStatus) {
-    if let Ok(mut guard) = UI_STATE.lock() {
-        if let Some(ui) = guard.as_mut() {
-            ui.status = status;
-            ui.redraw();
-        }
-    }
-}
-
-pub fn set_last_sync(last_sync_str: &str) {
-    if let Ok(mut guard) = UI_STATE.lock() {
-        if let Some(ui) = guard.as_mut() {
-            ui.last_sync_str = last_sync_str.to_string();
-            ui.redraw();
-        }
-    }
-}
-
-pub fn ui_log(msg: &str) {
-    if let Ok(mut guard) = UI_STATE.lock() {
-        if let Some(ui) = guard.as_mut() {
-            ui.push_log(msg);
-        }
-    }
-}
-
-pub enum Action {
-    None,
-    TriggerSync,
-    TriggerFullSync,
-    Exit,
-}
-
-/// Polls controller with simple edge-detection so holding a button doesn't re-trigger
-pub fn poll_action(prev_buttons: &mut u32) -> Action {
-    let mut pad: SceCtrlData = unsafe { std::mem::zeroed() };
-    unsafe {
-        sceCtrlPeekBufferPositive(0, &mut pad, 1);
-    }
-    let newly_pressed = pad.buttons & !(*prev_buttons);
-    *prev_buttons = pad.buttons;
-
-    if (newly_pressed & SceCtrlButtons::SCE_CTRL_CROSS) != 0 {
-        Action::TriggerSync
-    } else if (newly_pressed & SceCtrlButtons::SCE_CTRL_TRIANGLE) != 0 {
-        Action::TriggerFullSync
-    } else if (newly_pressed & SceCtrlButtons::SCE_CTRL_CIRCLE) != 0 {
-        Action::Exit
-    } else {
-        Action::None
-    }
-}
-
-fn glyph_8x8(ch: u8) -> [u8; 8] {
-    match ch.to_ascii_uppercase() {
-        b'A' => [0x18, 0x3C, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00],
-        b'B' => [0x3E, 0x66, 0x66, 0x3E, 0x66, 0x66, 0x3E, 0x00],
-        b'C' => [0x3C, 0x66, 0x06, 0x06, 0x06, 0x66, 0x3C, 0x00],
-        b'D' => [0x1E, 0x36, 0x66, 0x66, 0x66, 0x36, 0x1E, 0x00],
-        b'E' => [0x7E, 0x06, 0x06, 0x3E, 0x06, 0x06, 0x7E, 0x00],
-        b'F' => [0x7E, 0x06, 0x06, 0x3E, 0x06, 0x06, 0x06, 0x00],
-        b'G' => [0x3C, 0x66, 0x06, 0x76, 0x66, 0x66, 0x3C, 0x00],
-        b'H' => [0x66, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00],
-        b'I' => [0x3C, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00],
-        b'J' => [0x78, 0x30, 0x30, 0x30, 0x30, 0x36, 0x1C, 0x00],
-        b'K' => [0x66, 0x36, 0x1E, 0x0E, 0x1E, 0x36, 0x66, 0x00],
-        b'L' => [0x06, 0x06, 0x06, 0x06, 0x06, 0x06, 0x7E, 0x00],
-        b'M' => [0x63, 0x77, 0x7F, 0x6B, 0x63, 0x63, 0x63, 0x00],
-        b'N' => [0x66, 0x6E, 0x7E, 0x76, 0x66, 0x66, 0x66, 0x00],
-        b'O' => [0x3C, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00],
-        b'P' => [0x3E, 0x66, 0x66, 0x3E, 0x06, 0x06, 0x06, 0x00],
-        b'Q' => [0x3C, 0x66, 0x66, 0x66, 0x6E, 0x3C, 0x70, 0x00],
-        b'R' => [0x3E, 0x66, 0x66, 0x3E, 0x1E, 0x36, 0x66, 0x00],
-        b'S' => [0x3C, 0x66, 0x06, 0x3C, 0x60, 0x66, 0x3C, 0x00],
-        b'T' => [0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00],
-        b'U' => [0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00],
-        b'V' => [0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00],
-        b'W' => [0x63, 0x63, 0x63, 0x6B, 0x7F, 0x77, 0x63, 0x00],
-        b'X' => [0x66, 0x66, 0x3C, 0x18, 0x3C, 0x66, 0x66, 0x00],
-        b'Y' => [0x66, 0x66, 0x66, 0x3C, 0x18, 0x18, 0x18, 0x00],
-        b'Z' => [0x7E, 0x60, 0x30, 0x18, 0x0C, 0x06, 0x7E, 0x00],
-        b'0' => [0x3C, 0x66, 0x76, 0x6E, 0x66, 0x66, 0x3C, 0x00],
-        b'1' => [0x18, 0x1E, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x00],
-        b'2' => [0x3C, 0x66, 0x60, 0x38, 0x0C, 0x06, 0x7E, 0x00],
-        b'3' => [0x3C, 0x66, 0x60, 0x38, 0x60, 0x66, 0x3C, 0x00],
-        b'4' => [0x30, 0x38, 0x3C, 0x36, 0x7E, 0x30, 0x30, 0x00],
-        b'5' => [0x7E, 0x06, 0x3E, 0x60, 0x60, 0x66, 0x3C, 0x00],
-        b'6' => [0x38, 0x0C, 0x06, 0x3E, 0x66, 0x66, 0x3C, 0x00],
-        b'7' => [0x7E, 0x66, 0x30, 0x18, 0x18, 0x18, 0x18, 0x00],
-        b'8' => [0x3C, 0x66, 0x66, 0x3C, 0x66, 0x66, 0x3C, 0x00],
-        b'9' => [0x3C, 0x66, 0x66, 0x7C, 0x60, 0x30, 0x1C, 0x00],
-        b'.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x00],
-        b',' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x0C],
-        b':' => [0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x00, 0x00],
-        b'-' => [0x00, 0x00, 0x00, 0x7E, 0x00, 0x00, 0x00, 0x00],
-        b'_' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7E, 0x00],
-        b'/' => [0x60, 0x30, 0x18, 0x0C, 0x06, 0x03, 0x01, 0x00],
-        b'[' => [0x3C, 0x0C, 0x0C, 0x0C, 0x0C, 0x0C, 0x3C, 0x00],
-        b']' => [0x3C, 0x30, 0x30, 0x30, 0x30, 0x30, 0x3C, 0x00],
-        b'(' => [0x30, 0x18, 0x0C, 0x0C, 0x0C, 0x18, 0x30, 0x00],
-        b')' => [0x0C, 0x18, 0x30, 0x30, 0x30, 0x18, 0x0C, 0x00],
-        b'=' => [0x00, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x00, 0x00],
-        b'>' => [0x06, 0x0C, 0x18, 0x30, 0x18, 0x0C, 0x06, 0x00],
-        b'!' => [0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x18, 0x00],
-        b'|' => [0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00],
-        b' ' => [0x00; 8],
-        _ => [0x7E, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00],
-    }
-}
-
