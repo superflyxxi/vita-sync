@@ -5,7 +5,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
 	CARGO_HOME=/usr/local/cargo \
 	PATH=/usr/local/cargo/bin:$VITASDK/bin:$PATH \
 	RELEASE_DIR=target/armv7-sony-vita-newlibeabihf/release
-ENTRYPOINT ["cp", "-v", "/build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk"]
+ENTRYPOINT ["cp", "-v", "/build/target/armv7-sony-vita-newlibeabihf/release/vita-sync.vpk"]
 
 # 1. Install system dependencies (curl/ca-certificates for rustup, lftp for Vita FTP deploy)
 RUN apt-get update && \
@@ -28,6 +28,6 @@ RUN mkdir src && echo "fn main() {}" > src/main.rs && \
 COPY src ./src
 RUN touch src/main.rs && \
 	cargo +nightly vita build vpk --release && \
-	vita-make-fself -c ${RELEASE_DIR}/vita-save-client.velf ${RELEASE_DIR}/eboot.bin && \
+	vita-make-fself -c ${RELEASE_DIR}/vita-sync.velf ${RELEASE_DIR}/eboot.bin && \
 	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Save Sync" ${RELEASE_DIR}/param.sfo && \
-	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin ${RELEASE_DIR}/vita-save-client.vpk
+	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin ${RELEASE_DIR}/vita-sync.vpk
