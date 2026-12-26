@@ -5,10 +5,6 @@ use std::collections::VecDeque;
 use std::ffi::{c_void, CString};
 use std::sync::Mutex;
 use vitasdk_sys::psp2::ctrl::{sceCtrlPeekBufferPositive, SceCtrlButtons, SceCtrlData};
-use vitasdk_sys::psp2::display::{
-    sceDisplaySetFrameBuf, sceDisplayWaitVblankStart, SceDisplayFrameBuf,
-    SceDisplayPixelFormat, SceDisplaySetBufSync,
-};
 use vitasdk_sys::psp2::kernel::sysmem::{sceKernelAllocMemBlock, sceKernelGetMemBlockBase};
 use vitasdk_sys::psp2common::kernel::sysmem::SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW;
 

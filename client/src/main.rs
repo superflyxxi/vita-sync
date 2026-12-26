@@ -130,7 +130,7 @@ fn current_unix_ms() -> u64 {
 unsafe fn init_vita_modules() {
     let mut init_param: SceAppUtilInitParam = std::mem::zeroed();
     let mut boot_param: SceAppUtilBootParam = std::mem::zeroed();
-    let app_util_res = sceAppUtilInit(&mut init_param, &mut boot_param);
+    sceAppUtilInit(&mut init_param, &mut boot_param);
 
     sceSysmoduleLoadModule(SceSysmoduleModuleId::SCE_SYSMODULE_NET);
     let layout = std::alloc::Layout::from_size_align(1024 * 1024, 64).unwrap();

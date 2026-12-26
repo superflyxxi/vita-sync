@@ -73,7 +73,7 @@ pub unsafe fn init_gxm(fb0: *mut u32, fb1: *mut u32, single_fb_size: usize) {
     init_params.displayQueueCallbackDataSize = std::mem::size_of::<DisplayData>() as u32;
     init_params.parameterBufferSize = 4 * 1024 * 1024;
 
-    let res = sceGxmInitialize(&init_params);
+    sceGxmInitialize(&init_params);
 
     let host_mem = alloc_mem("gxm_host", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE, 2 * 1024 * 1024);
     let vdm_ring = alloc_mem("gxm_vdm", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW, 256 * 1024);
