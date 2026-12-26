@@ -1,0 +1,8 @@
+ARG BUILD_IMAGE=vita-sync-client
+FROM ${BUILD_IMAGE} AS code
+FROM ubuntu
+ENTRYPOINT ["lftp", "-p", "1337", "-e", "cd ux0:; put /vita-save-client.vpk; bye"]
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends lftp && \
+	rm -rf /var/lib/apt/lists/*
+COPY --from=code /build/target/armv7-sony-vita-newlibeabihf/release/vita-save-client.vpk /
