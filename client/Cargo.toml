@@ -7,7 +7,7 @@ edition = "2021"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
-ureq = { version = "2.10", default-features = false, features = ["json"] }
+ureq = { version = "3.6", default-features = false, features = ["json"] }
 vitasdk-sys = "0.1"
 
 [package.metadata.vita]
@@ -16,3 +16,8 @@ title_name = "Vita Sync"
 # Grants full ux0: filesystem access outside ux0:data/
 attributes = 0x00000002
 
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
