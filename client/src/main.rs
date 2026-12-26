@@ -16,11 +16,13 @@ use std::fs;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sync::run_sync;
 use ui::{init_ui, poll_action, set_last_sync, set_status, Action, AppStatus};
-use vitasdk_sys::psp2::kernel::processmgr::sceKernelExitProcess;
 use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
 use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
 use vitasdk_sys::psp2::sysmodule::{sceSysmoduleLoadModule, SceSysmoduleModuleId};
 use vitasdk_sys::psp2::apputil::{sceAppUtilInit, SceAppUtilBootParam, SceAppUtilInitParam};
+use vitasdk_sys::psp2::kernel::processmgr::{
+    sceKernelExitProcess, sceKernelPowerTick, SceKernelPowerTickType,
+};
 
 #[no_mangle]
 pub static _newlib_heap_size_user: u32 = 16 * 1024 * 1024;
@@ -140,4 +142,10 @@ unsafe fn init_vita_modules() {
     };
     sceNetInit(&mut net_init_param);
     sceNetCtlInit();
+}
+
+pub fn keep_awake() {
+    unsafe {
+        sceKernelPowerTick(SceKernelPowerTickType::SCE_KERNEL_POWER_TICK_DEFAULT);
+    }
 }

@@ -113,6 +113,7 @@ fn scan_dir_recursive(
         if is_dir {
             let _ = scan_dir_recursive(base, &child_path, prefix, ignore_list, last_sync_at, out);
         } else {
+            crate::keep_awake();
             let size = entry.d_stat.st_size.max(0) as u64;
 
             if let Ok(hash) = hash_file_sha256(Path::new(&child_path)) {

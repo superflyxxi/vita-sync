@@ -68,6 +68,7 @@ pub fn run_sync(
     log_msg(&format!("Queue: {} upload, {} download\n", total_up, total_down));
 
     for (i, logical_path) in upload_queue.iter().enumerate() {
+        crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
             upload_file(config, logical_path, &local_path)?;
@@ -75,6 +76,7 @@ pub fn run_sync(
     }
 
     for (i, logical_path) in download_queue.iter().enumerate() {
+        crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
             log_msg(&format!("[DN {}/{}] {}\n", i + 1, total_down, logical_path));
             download_file_in_place(config, logical_path, &local_path)?;
