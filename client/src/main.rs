@@ -3,8 +3,9 @@ mod log;
 mod scanner;
 mod sync;
 mod ui;
+mod font;
 
-use config::{load_or_init_config, load_state, save_state, LOG_FILE, STATE_DIR};
+use config::{load_or_init_config, load_state, save_config, save_state, ClientConfig, LOG_FILE, STATE_DIR};
 use log::log_msg;
 use scanner::build_manifest;
 use std::fs;
@@ -20,15 +21,9 @@ fn main() {
     let _ = fs::create_dir_all(STATE_DIR);
     let _ = fs::write(LOG_FILE, "");
 
-    let config = match load_or_init_config() {
+    let mut config = match load_or_init_config() {
         Ok(cfg) => cfg,
-        Err(msg) => {
-            init_ui("UNCONFIGURED", "NONE", "NEVER");
-            set_status(AppStatus::Error(msg.clone()));
-            log_msg(&format!("{}\nPress CIRCLE to exit.\n", msg));
-            wait_for_exit();
-            return;
-        }
+        Err(_) => ClientConfig::default(),
     };
 
     let mut state = load_state();
@@ -38,22 +33,35 @@ fn main() {
         state.last_sync_at.to_string()
     };
 
-    init_ui(&config.device_id, &config.server_url, &last_sync_label);
+    init_ui(&config, &last_sync_label);
     log_msg("Initializing Vita network...\n");
     unsafe {
         init_vita_net();
     }
-    log_msg("Ready! Press [X] to Sync, [TRIANGLE] for Full Scan, or [O] to Exit.\n");
+
+    if config.device_id != "change-me-device-id" {
+        execute_sync(&config, &mut state, false);
+    } else {
+        set_status(AppStatus::Error("PRESS [R] TO CONFIGURE DEVICE ID".into()));
+    }
 
     let mut prev_buttons: u32 = 0;
 
     loop {
-        match poll_action(&mut prev_buttons) {
+        match poll_action(&mut prev_buttons, &mut config) {
             Action::TriggerSync => {
                 execute_sync(&config, &mut state, false);
             }
             Action::TriggerFullSync => {
                 execute_sync(&config, &mut state, true);
+            }
+            Action::SaveConfig(updated) => {
+                if let Err(e) = save_config(&updated) {
+                    set_status(AppStatus::Error(format!("SAVE FAILED: {}", e)));
+                } else {
+                    set_status(AppStatus::Success("CONFIG SAVED!".into()));
+                    log_msg("Saved config.json to ux0:/data/vita-save-client/\n");
+                }
             }
             Action::Exit => {
                 break;
@@ -68,7 +76,7 @@ fn main() {
     }
 }
 
-fn execute_sync(config: &config::ClientConfig, state: &mut config::ClientState, force_full: bool) {
+fn execute_sync(config: &ClientConfig, state: &mut config::ClientState, force_full: bool) {
     set_status(AppStatus::Syncing);
     let since = if force_full { 0 } else { state.last_sync_at };
     log_msg(&format!(
@@ -100,19 +108,6 @@ fn execute_sync(config: &config::ClientConfig, state: &mut config::ClientState, 
             set_status(AppStatus::Error(err_str.clone()));
             log_msg(&format!("SYNC FAILED: {}\n", err_str));
         }
-    }
-}
-
-fn wait_for_exit() {
-    let mut prev_buttons: u32 = 0;
-    loop {
-        if let Action::Exit = poll_action(&mut prev_buttons) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(16));
-    }
-    unsafe {
-        sceKernelExitProcess(0);
     }
 }
 
