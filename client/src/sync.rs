@@ -2,8 +2,7 @@ use crate::config::{ClientConfig, SyncRoot};
 use crate::log::log_msg;
 use crate::scanner::{is_ignored, FileEntry};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 pub type DynError = Box<dyn std::error::Error>;
