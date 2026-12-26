@@ -1,4 +1,3 @@
-use crate::log::log_msg;
 use crate::ui::refresh_screen;
 use std::time::Duration;
 use vitasdk_sys::psp2::common_dialog::SceCommonDialogStatus;
@@ -34,7 +33,6 @@ pub fn open_system_keyboard(title: &str, initial_text: &str, max_len: u32) -> Op
         param.inputTextBuffer = input_buf.as_mut_ptr();
 
         let init_res = sceImeDialogInit(&param);
-        log_msg(&format!("sceImeDialogInit: {:#x}\n", init_res));
         if init_res < 0 {
             return None;
         }
