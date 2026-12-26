@@ -1,11 +1,11 @@
-use crate::config::{ClientConfig};
+use crate::config::ClientConfig;
 use crate::log::log_msg;
 use crate::scanner::{is_ignored, FileEntry};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::collections::BTreeMap;
 
 pub type DynError = Box<dyn std::error::Error>;
 pub type SyncResult<T> = Result<T, DynError>;
@@ -43,13 +43,14 @@ pub fn run_sync(
         files: manifest.to_vec(),
     };
 
-    let resp = ureq::post(&diff_url).send_json(&req_body).map_err(|e| match e {
-        ureq::Error::Status(code, r) => {
-            format!("HTTP {}: {}", code, r.into_string().unwrap_or_default())
-        }
-        other => other.to_string(),
-    })?;
-    let diff: DiffResponse = resp.into_json()?;
+    let resp = ureq::post(&diff_url)
+        .send_json(&req_body)
+        .map_err(|e| match e {
+            ureq::Error::StatusCode(code) => format!("HTTP {}", code),
+            other => other.to_string(),
+        })?;
+
+    let diff: DiffResponse = resp.into_body().read_json()?;
 
     let upload_queue: Vec<&String> = diff
         .to_upload
@@ -63,15 +64,14 @@ pub fn run_sync(
         .filter(|p| !is_ignored(p, &config.ignore))
         .collect();
 
-    let total_up = upload_queue.len();
-    let total_down = download_queue.len();
-    log_msg(&format!("Queue: {} upload, {} download\n", total_up, total_down));
-
-    // Build a quick lookup map from logical_path -> mtime_ms
-    let mtime_map: std::collections::HashMap<&str, u64> = manifest
+    let mtime_map: HashMap<&str, u64> = manifest
         .iter()
         .map(|f| (f.path.as_str(), f.mtime_ms))
         .collect();
+
+    let total_up = upload_queue.len();
+    let total_down = download_queue.len();
+    log_msg(&format!("Queue: {} upload, {} download\n", total_up, total_down));
 
     for (i, logical_path) in upload_queue.iter().enumerate() {
         crate::keep_awake();
@@ -103,11 +103,12 @@ fn upload_file(
     let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let file = File::open(local_path)?;
     ureq::put(&url)
-        .set("X-Device-Id", &config.device_id)
-        .set("X-File-Mtime", &mtime_ms.to_string())
-        .send(file)?;
+        .header("X-Device-Id", &config.device_id)
+        .header("X-File-Mtime", &mtime_ms.to_string())
+        .send(ureq::SendBody::from_owned_reader(file))?;
     Ok(())
 }
+
 fn download_file_in_place(
     config: &ClientConfig,
     account_id: &str,
@@ -121,12 +122,13 @@ fn download_file_in_place(
     let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let resp = ureq::get(&url).call()?;
 
-    // Read X-File-Mtime before consuming resp with into_reader()
     let mtime_ms: Option<u64> = resp
-        .header("X-File-Mtime")
-        .and_then(|v| v.parse::<u64>().ok());
+        .headers()
+        .get("X-File-Mtime")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<u64>().ok());
 
-    let mut reader = resp.into_reader();
+    let mut reader = resp.into_body().into_reader();
     {
         let mut out_file = OpenOptions::new()
             .write(true)
@@ -144,7 +146,7 @@ fn download_file_in_place(
             out_file.write_all(&buf[..n])?;
         }
         out_file.flush()?;
-    } // Drop out_file so the handle is closed before updating mtime
+    }
 
     if let Some(ms) = mtime_ms {
         if ms > 0 {
@@ -154,5 +156,6 @@ fn download_file_in_place(
             }
         }
     }
+
     Ok(())
 }
