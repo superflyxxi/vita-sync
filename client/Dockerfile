@@ -25,12 +25,19 @@ RUN mkdir src && echo "fn main() {}" > src/main.rs && \
 	cargo +nightly vita build vpk --release
 
 # 4. Copy ONLY src/ (and sce_sys/ if used) so Cargo.toml/Cargo.lock timestamps stay intact
+COPY sce_sys ./sce_sys
 COPY src ./src
 # Aloow specifying version
 ARG APP_VERSION=0.0.0
 RUN sed -i -e "s/^version = \".*\"/version = \"${APP_VERSION}\"/" Cargo.toml && \
+	sed -i "s/__APP_VERSION__/${APP_VERSION}/g" sce_sys/livearea/contents/template.xml && \
 	touch src/main.rs && \
 	cargo +nightly vita build vpk --release && \
 	vita-make-fself -c ${RELEASE_DIR}/vita-sync.velf ${RELEASE_DIR}/eboot.bin && \
 	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Sync" ${RELEASE_DIR}/param.sfo && \
-	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin ${RELEASE_DIR}/vita-sync.vpk
+	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin \
+		-a sce_sys/livearea/contents/template.xml=sce_sys/livearea/contents/template.xml \
+		${RELEASE_DIR}/vita-sync.vpk
+		#-a sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png \
+		#-a sce_sys/icon0.png=sce_sys/icon0.png \
+		#-a sce_sys/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png \
