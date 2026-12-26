@@ -14,9 +14,11 @@ import {
 
 const router = Router({ mergeParams: true });
 
-router.put('/*', async (req, res) => {
+router.put('/*path', async (req, res) => {
   const { account_id } = req.params;
-  const logicalPath = req.params[0];
+  const logicalPath = Array.isArray(req.params.path)
+    ? req.params.path.join('/')
+    : req.params.path;
   const deviceId = req.headers['x-device-id'] || 'unknown';
   const resolved = resolveSafeSavePath(account_id, logicalPath);
 
@@ -74,9 +76,11 @@ router.put('/*', async (req, res) => {
   }
 });
 
-router.get('/*', async (req, res) => {
+router.get('/*path', async (req, res) => {
   const { account_id } = req.params;
-  const logicalPath = req.params[0];
+  const logicalPath = Array.isArray(req.params.path)
+    ? req.params.path.join('/')
+    : req.params.path;
   const resolved = resolveSafeSavePath(account_id, logicalPath);
 
   if (!resolved || !fileExists(resolved.fullPath)) {
