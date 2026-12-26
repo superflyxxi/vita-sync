@@ -165,6 +165,16 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Determine app version
+        id: app_version
+        run: |
+          if [[ "true" == "${{ needs.determine-version.outputs.is_release }}" ]]; then
+            APP_VERSION="${{ needs.determine-version.outputs.version }}-${GITHUB_SHA::7}"
+          else
+            APP_VERSION="0.0.${{ github.run_number }}-${GITHUB_SHA::7}"
+          fi
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "App Version: \`${APP_VERSION}\`" >> $GITHUB_STEP_SUMMARY
       - name: Log in to container registry
         uses: docker/login-action@v4
         with:
@@ -184,6 +194,9 @@ jobs:
           labels: ${{ steps.docker_labels.outputs.labels }}
           provenance: false
           sbom: false
+          # version is releaseversion-sha, or 0.0.run-sha
+          build-args: |
+            APP_VERSION=${{ steps.app_version.outputs.app_version }}
       - name: Extract vpk
         run: |
           docker run --rm -t -v "$(pwd):/pwd" -w /pwd \
@@ -193,7 +206,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: client-bundle
-          path: vita-save-client.vpk
+          path: vita-sync.vpk
           retention-days: 1
 
   release-version:

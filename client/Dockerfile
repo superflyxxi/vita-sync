@@ -26,7 +26,10 @@ RUN mkdir src && echo "fn main() {}" > src/main.rs && \
 
 # 4. Copy ONLY src/ (and sce_sys/ if used) so Cargo.toml/Cargo.lock timestamps stay intact
 COPY src ./src
-RUN touch src/main.rs && \
+# Aloow specifying version
+ARG APP_VERSION=0.0.0
+RUN sed -i -e "s/^version = \".*\"/version = \"${APP_VERSION}\"/" Cargo.toml && \
+	touch src/main.rs && \
 	cargo +nightly vita build vpk --release && \
 	vita-make-fself -c ${RELEASE_DIR}/vita-sync.velf ${RELEASE_DIR}/eboot.bin && \
 	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Save Sync" ${RELEASE_DIR}/param.sfo && \
