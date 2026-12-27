@@ -104,17 +104,25 @@ app.post('/api/sync/diff', async (req, res) => {
         continue;
       }
 
-      if (serverFile.sha256 === clientFile.sha256) {
-        continue;
-      }
-
       if (isFullScan) {
-        to_download.push(clientFile.path);
+        if (serverFile.sha256 !== clientFile.sha256) {
+          to_download.push(clientFile.path);
+        }
         continue;
       }
 
       const serverChangedSinceScan = serverFile.updated_at > sinceTimestamp;
       const clientChangedSinceScan = Boolean(clientFile.modified_since_last_sync);
+
+      // Fast path: neither side changed since last sync (and byte sizes match)
+      if (!serverChangedSinceScan && !clientChangedSinceScan && serverFile.size === clientFile.size) {
+        continue;
+      }
+
+      // If client hashed the file and it matches server's content (e.g. game touched mtime without changing save data), skip
+      if (clientFile.sha256 && serverFile.sha256 === clientFile.sha256) {
+        continue;
+      }
 
       if (serverChangedSinceScan && !clientChangedSinceScan) {
         to_download.push(clientFile.path);

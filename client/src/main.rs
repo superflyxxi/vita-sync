@@ -16,16 +16,24 @@ use std::fs;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sync::run_sync;
 use ui::{init_ui, poll_action, set_last_sync, set_status, Action, AppStatus};
-use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
-use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
-use vitasdk_sys::psp2::sysmodule::{sceSysmoduleLoadModule, SceSysmoduleModuleId};
 use vitasdk_sys::psp2::apputil::{sceAppUtilInit, SceAppUtilBootParam, SceAppUtilInitParam};
 use vitasdk_sys::psp2::kernel::processmgr::{
     sceKernelExitProcess, sceKernelPowerTick, SceKernelPowerTickType,
 };
+use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
+use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
+use vitasdk_sys::psp2::sysmodule::{sceSysmoduleLoadModule, SceSysmoduleModuleId};
 
 #[no_mangle]
 pub static _newlib_heap_size_user: u32 = 16 * 1024 * 1024;
+
+const TIMESTAMP_BUFFER_MS: u64 = 10_000;
+
+pub fn keep_awake() {
+    unsafe {
+        sceKernelPowerTick(SceKernelPowerTickType::SCE_KERNEL_POWER_TICK_DEFAULT);
+    }
+}
 
 fn main() {
     let _ = fs::create_dir_all(STATE_DIR);
@@ -100,11 +108,12 @@ fn execute_sync(config: &ClientConfig, state: &mut config::ClientState, force_fu
 
     match run_sync(config, since, &manifest) {
         Ok((up, down, server_time)) => {
-            state.last_sync_at = if server_time > 0 {
+            let raw_ts = if server_time > 0 {
                 server_time
             } else {
                 scan_started_at
             };
+            state.last_sync_at = raw_ts.saturating_sub(TIMESTAMP_BUFFER_MS);
             let _ = save_state(state);
             set_last_sync(&state.last_sync_at.to_string());
 
@@ -130,7 +139,7 @@ fn current_unix_ms() -> u64 {
 unsafe fn init_vita_modules() {
     let mut init_param: SceAppUtilInitParam = std::mem::zeroed();
     let mut boot_param: SceAppUtilBootParam = std::mem::zeroed();
-    sceAppUtilInit(&mut init_param, &mut boot_param);
+    let _ = sceAppUtilInit(&mut init_param, &mut boot_param);
 
     sceSysmoduleLoadModule(SceSysmoduleModuleId::SCE_SYSMODULE_NET);
     let layout = std::alloc::Layout::from_size_align(1024 * 1024, 64).unwrap();
@@ -142,10 +151,4 @@ unsafe fn init_vita_modules() {
     };
     sceNetInit(&mut net_init_param);
     sceNetCtlInit();
-}
-
-pub fn keep_awake() {
-    unsafe {
-        sceKernelPowerTick(SceKernelPowerTickType::SCE_KERNEL_POWER_TICK_DEFAULT);
-    }
 }
