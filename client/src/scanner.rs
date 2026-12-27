@@ -3,9 +3,10 @@ use crate::log::log_msg;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
+use std::time::UNIX_EPOCH;
 use vitasdk_sys::psp2::io::dirent::{sceIoDclose, sceIoDopen, sceIoDread};
 use vitasdk_sys::psp2common::kernel::iofilemgr::{
     SceIoAccessMode::{SCE_S_IFDIR, SCE_S_IFMT},
@@ -37,7 +38,11 @@ pub fn is_ignored(logical_path: &str, ignore_list: &[String]) -> bool {
     false
 }
 
-pub fn build_manifest(roots: &[SyncRoot], ignore_list: &[String], last_sync_at: u64) -> Vec<FileEntry> {
+pub fn build_manifest(
+    roots: &[SyncRoot],
+    ignore_list: &[String],
+    last_sync_at: u64,
+) -> Vec<FileEntry> {
     let mut entries = Vec::new();
     for root_cfg in roots {
         let before = entries.len();
@@ -49,12 +54,17 @@ pub fn build_manifest(roots: &[SyncRoot], ignore_list: &[String], last_sync_at: 
             last_sync_at,
             &mut entries,
         ) {
-            Ok(_) => log_msg(&format!(
-                "OK root: {} ({}) -> {} files\n",
-                root_cfg.prefix,
-                root_cfg.path,
-                entries.len() - before
-            )),
+            Ok(_) => {
+                let count = entries.len() - before;
+                let hashed = entries[before..]
+                    .iter()
+                    .filter(|e| !e.sha256.is_empty())
+                    .count();
+                log_msg(&format!(
+                    "OK root: {} -> {} files ({} hashed)\n",
+                    root_cfg.prefix, count, hashed
+                ));
+            }
             Err(e) => log_msg(&format!(
                 "SKIP root: {} ({}) -> {}\n",
                 root_cfg.prefix, root_cfg.path, e
@@ -104,7 +114,6 @@ fn scan_dir_recursive(
         let logical_path = format!("{}/{}", prefix, rel);
 
         if is_ignored(&logical_path, ignore_list) {
-            log_msg(&format!("IGNORED: {}\n", logical_path));
             continue;
         }
 
@@ -116,15 +125,30 @@ fn scan_dir_recursive(
             crate::keep_awake();
             let size = entry.d_stat.st_size.max(0) as u64;
 
-            if let Ok(hash) = hash_file_sha256(Path::new(&child_path)) {
-                out.push(FileEntry {
-                    path: logical_path,
-                    sha256: hash,
-                    size,
-                    mtime_ms: 0,
-                    modified_since_last_sync: last_sync_at == 0 || true,
-                });
-            }
+            let mtime_ms = fs::metadata(&child_path)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+
+            let modified_since_last_sync =
+                last_sync_at == 0 || mtime_ms == 0 || mtime_ms > last_sync_at;
+
+            // Only read & SHA-256 hash files that were modified since last_sync_at
+            let sha256 = if modified_since_last_sync {
+                hash_file_sha256(Path::new(&child_path)).unwrap_or_default()
+            } else {
+                String::new()
+            };
+
+            out.push(FileEntry {
+                path: logical_path,
+                sha256,
+                size,
+                mtime_ms,
+                modified_since_last_sync,
+            });
         }
     }
 
