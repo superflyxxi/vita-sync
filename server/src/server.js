@@ -1,9 +1,9 @@
 import express from 'express';
-import { PORT, SAVES_DIR } from './src/config.js';
-import { requireAuth } from './src/middleware/auth.js';
-import syncRoutes from './src/routes/sync.js';
-import fileRoutes from './src/routes/files.js';
-import { refreshSavesCache } from './src/services/storage.js';
+import { PORT, SAVES_DIR } from './config.js';
+import { requireAuth } from './middleware/auth.js';
+import syncRoutes from './routes/sync.js';
+import fileRoutes from './routes/files.js';
+import { refreshSavesCache } from './services/storage.js';
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));

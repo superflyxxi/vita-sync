@@ -4,4 +4,4 @@ WORKDIR /app
 ENTRYPOINT ["node", "/app/server.js"]
 COPY package.json package-lock.json /app/
 RUN npm ci --omit=dev
-COPY . /app
+COPY src /app
