@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=vitasdk/vitasdk
-FROM vitasdk/vitasdk:2026.08
+FROM vitasdk/vitasdk:2026.08-20261227
 
 ENV RUSTUP_HOME=/usr/local/rustup \
 	CARGO_HOME=/usr/local/cargo \
