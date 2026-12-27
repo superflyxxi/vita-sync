@@ -47,10 +47,13 @@ pub fn run_sync(
         files: manifest.to_vec(),
     };
 
-    let diff: DiffResponse = ureq::post(&diff_url)
-        .set("Authorization", &format!("Bearer {}", config.api_token))
-        .send_json(&req_body)?
-        .into_json()?;
+    let resp = ureq::post(&diff_url).send_json(&req_body).map_err(|e| match e {
+        ureq::Error::Status(code, r) => {
+            format!("HTTP {}: {}", code, r.into_string().unwrap_or_default())
+        }
+        other => other.to_string(),
+    })?;
+    let diff: DiffResponse = resp.into_json()?;
 
     let upload_queue: Vec<&String> = diff
         .to_upload
@@ -96,7 +99,6 @@ fn upload_file(
     let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let file = File::open(local_path)?;
     ureq::put(&url)
-        .set("Authorization", &format!("Bearer {}", config.api_token))
         .set("X-Device-Id", &config.device_id)
         .send(file)?;
     Ok(())
@@ -113,9 +115,7 @@ fn download_file_in_place(
     }
 
     let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
-    let resp = ureq::get(&url)
-        .set("Authorization", &format!("Bearer {}", config.api_token))
-        .call()?;
+    let resp = ureq::get(&url).call()?;
 
     let mut reader = resp.into_reader();
     let mut out_file = OpenOptions::new()
