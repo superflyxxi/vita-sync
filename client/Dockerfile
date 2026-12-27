@@ -37,7 +37,7 @@ RUN sed -i -e "s/^version = \".*\"/version = \"${APP_VERSION}\"/" Cargo.toml && 
 	vita-mksfoex -s TITLE_ID=VSYNC0001 -d ATTRIBUTE=32768 "Vita Sync" ${RELEASE_DIR}/param.sfo && \
 	vita-pack-vpk -s ${RELEASE_DIR}/param.sfo -b ${RELEASE_DIR}/eboot.bin \
 		-a sce_sys/livearea/contents/template.xml=sce_sys/livearea/contents/template.xml \
+		-a sce_sys/icon0.png=sce_sys/icon0.png \
+		-a sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png \
 		${RELEASE_DIR}/vita-sync.vpk
-		#-a sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png \
-		#-a sce_sys/icon0.png=sce_sys/icon0.png \
 		#-a sce_sys/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png \
