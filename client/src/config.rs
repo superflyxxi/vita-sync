@@ -47,6 +47,18 @@ pub fn default_roots() -> Vec<SyncRoot> {
             prefix: "retroarch-states".into(),
             path: "ux0:/data/retroarch/savestates".into(),
         },
+        SyncRoot {
+            prefix: "retroflow-collections".into(),
+            path: "ux0:/data/RetroFlow/COLLECTIONS".into(),
+        },
+        SyncRoot {
+            prefix: "retroflow-covers".into(),
+            path: "ux0:/data/RetroFlow/COVERS".into(),
+        },
+        SyncRoot {
+            prefix: "retroflow-backgrounds".into(),
+            path: "ux0:/data/RetroFlow/BACKGROUNDS".into(),
+        },
     ]
 }
 
