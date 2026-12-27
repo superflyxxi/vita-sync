@@ -146,7 +146,7 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                     }
                 }
                 Tab::Config => {
-                    let total_items = 4 + cfg.ignore.len();
+                    let total_items = 3 + cfg.ignore.len();
                     if is_btn(SceCtrlButtons::SCE_CTRL_UP) && ui.config_cursor > 0 {
                         ui.config_cursor -= 1;
                     } else if is_btn(SceCtrlButtons::SCE_CTRL_DOWN)
@@ -157,14 +157,14 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                         pending_edit = match ui.config_cursor {
                             0 => Some((0, "Device ID".into(), cfg.device_id.clone(), 64)),
                             1 => Some((1, "Server URL".into(), cfg.server_url.clone(), 128)),
-                            3 => Some((3, "Add Ignore Pattern".into(), String::new(), 128)),
+                            2 => Some((2, "Add Ignore Pattern".into(), String::new(), 128)),
                             _ => None,
                         };
                     } else if is_btn(SceCtrlButtons::SCE_CTRL_TRIANGLE) && ui.config_cursor >= 4 {
-                        let idx = ui.config_cursor - 4;
+                        let idx = ui.config_cursor - 3;
                         if idx < cfg.ignore.len() {
                             cfg.ignore.remove(idx);
-                            if ui.config_cursor >= 4 + cfg.ignore.len() && ui.config_cursor > 0 {
+                            if ui.config_cursor >= 3 + cfg.ignore.len() && ui.config_cursor > 0 {
                                 ui.config_cursor -= 1;
                             }
                             ui.sync_from_config(cfg);
@@ -378,13 +378,13 @@ impl UiState {
             if self.config_cursor == i {
                 self.fill_rect(16, y - 4, SCREEN_W - 32, 26, ROW_SELECTED);
             }
-            let color = if i == 3 { TEXT_ACCENT } else { TEXT_WHITE };
+            let color = if i == 2 { TEXT_ACCENT } else { TEXT_WHITE };
             self.draw_text(24, y, label, color);
         }
 
         self.draw_text(20, 240, "IGNORED PATHS:", TEXT_MUTED);
         for (idx, pat) in self.ignore_list.iter().take(9).enumerate() {
-            let row_idx = 4 + idx;
+            let row_idx = 3 + idx;
             let y = 268 + idx * 28;
             if self.config_cursor == row_idx {
                 self.fill_rect(16, y - 4, SCREEN_W - 32, 24, ROW_SELECTED);

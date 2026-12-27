@@ -29,7 +29,11 @@ pub fn open_system_keyboard(title: &str, initial_text: &str, max_len: u32) -> Op
 
         param.maxTextLength = max_len.min(SCE_IME_DIALOG_MAX_TEXT_LENGTH);
         param.title = title_utf16.as_ptr();
-        param.initialText = initial_utf16.as_mut_ptr();
+        param.initialText = if initial_text.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            initial_utf16.as_mut_ptr()
+        };
         param.inputTextBuffer = input_buf.as_mut_ptr();
 
         let init_res = sceImeDialogInit(&param);
