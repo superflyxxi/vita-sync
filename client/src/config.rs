@@ -9,20 +9,29 @@ pub const CONFIG_FILE: &str = "ux0:/data/vita-sync/config.json";
 pub const STATE_FILE: &str = "ux0:/data/vita-sync/state.json";
 pub const LOG_FILE: &str = "ux0:/data/vita-sync/sync.log";
 
-#[derive(Serialize, Deserialize, Clone)]
+pub const DEFAULT_SERVER_URL: &str = "http://192.168.1.100:3000";
+pub const DEFAULT_DEVICE_ID: &str = "change-me-device-id";
+
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct SyncRoot {
     pub prefix: String,
     pub path: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone)]
 pub struct ClientConfig {
     pub server_url: String,
     pub device_id: String,
-    #[serde(default = "default_roots")]
     pub roots: Vec<SyncRoot>,
-    #[serde(default = "default_ignore")]
     pub ignore: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct StoredConfig {
+    server_url: Option<String>,
+    device_id: Option<String>,
+    roots: Option<Vec<SyncRoot>>,
+    ignore: Option<Vec<String>>,
 }
 
 pub fn default_roots() -> Vec<SyncRoot> {
@@ -63,16 +72,70 @@ pub fn default_roots() -> Vec<SyncRoot> {
 }
 
 pub fn default_ignore() -> Vec<String> {
-    vec!["VITASHELL".into(), "VSYNC0001".into(), "ADRBUBMAN".into(), "AUTOPLUG2".into(), "RETROVITA".into(), "SKGB4TF1X".into()]
+    vec![
+        "VITASHELL".into(),
+        "VSYNC0001".into(),
+        "ADRBUBMAN".into(),
+        "AUTOPLUG2".into(),
+        "RETROVITA".into(),
+        "SKGB4TF1X".into(),
+    ]
 }
 
 impl Default for ClientConfig {
     fn default() -> Self {
         Self {
-            server_url: "http://192.168.1.100:3000".into(),
-            device_id: "change-me-device-id".into(),
+            server_url: DEFAULT_SERVER_URL.into(),
+            device_id: DEFAULT_DEVICE_ID.into(),
             roots: default_roots(),
             ignore: default_ignore(),
+        }
+    }
+}
+
+impl From<StoredConfig> for ClientConfig {
+    fn from(stored: StoredConfig) -> Self {
+        Self {
+            server_url: stored
+                .server_url
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| DEFAULT_SERVER_URL.into())
+                .trim_end_matches('/')
+                .to_string(),
+            device_id: stored
+                .device_id
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| DEFAULT_DEVICE_ID.into()),
+            roots: stored.roots.unwrap_or_else(default_roots),
+            ignore: stored.ignore.unwrap_or_else(default_ignore),
+        }
+    }
+}
+
+impl From<&ClientConfig> for StoredConfig {
+    fn from(cfg: &ClientConfig) -> Self {
+        let clean_url = cfg.server_url.trim_end_matches('/');
+        Self {
+            server_url: if clean_url == DEFAULT_SERVER_URL {
+                None
+            } else {
+                Some(clean_url.to_string())
+            },
+            device_id: if cfg.device_id == DEFAULT_DEVICE_ID {
+                None
+            } else {
+                Some(cfg.device_id.clone())
+            },
+            roots: if cfg.roots == default_roots() {
+                None
+            } else {
+                Some(cfg.roots.clone())
+            },
+            ignore: if cfg.ignore == default_ignore() {
+                None
+            } else {
+                Some(cfg.ignore.clone())
+            },
         }
     }
 }
@@ -85,9 +148,7 @@ pub struct ClientState {
 pub fn load_or_init_config() -> Result<ClientConfig, String> {
     if !Path::new(CONFIG_FILE).exists() {
         let default_cfg = ClientConfig::default();
-        if let Ok(json) = serde_json::to_string_pretty(&default_cfg) {
-            let _ = fs::write(CONFIG_FILE, json);
-        }
+        let _ = save_config(&default_cfg);
         return Err(format!(
             "Created template at {}. Edit it and re-run.",
             CONFIG_FILE
@@ -96,18 +157,19 @@ pub fn load_or_init_config() -> Result<ClientConfig, String> {
 
     let raw = fs::read_to_string(CONFIG_FILE)
         .map_err(|e| format!("Failed to read config: {}", e))?;
-    let mut cfg: ClientConfig = serde_json::from_str(&raw)
+    let stored: StoredConfig = serde_json::from_str(&raw)
         .map_err(|e| format!("Invalid JSON in config: {}", e))?;
 
-    cfg.server_url = cfg.server_url.trim_end_matches('/').to_string();
-    if cfg.device_id.trim().is_empty() || cfg.device_id == "change-me-device-id" {
+    let cfg = ClientConfig::from(stored);
+    if cfg.device_id.trim().is_empty() || cfg.device_id == DEFAULT_DEVICE_ID {
         return Err("Set device_id in config.json first.".into());
     }
     Ok(cfg)
 }
 
 pub fn save_config(cfg: &ClientConfig) -> io::Result<()> {
-    let json = serde_json::to_string_pretty(cfg)?;
+    let stored = StoredConfig::from(cfg);
+    let json = serde_json::to_string_pretty(&stored)?;
     fs::write(CONFIG_FILE, json)
 }
 
