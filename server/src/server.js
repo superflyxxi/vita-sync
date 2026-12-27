@@ -1,6 +1,6 @@
 import express from 'express';
 import { PORT, SAVES_DIR } from './config.js';
-import { requireAuth } from './middleware/auth.js';
+import { requireRegisteredAccount } from './middleware/accountGuard.js'
 import syncRoutes from './routes/sync.js';
 import fileRoutes from './routes/files.js';
 import { refreshSavesCache } from './services/storage.js';
@@ -8,10 +8,7 @@ import { refreshSavesCache } from './services/storage.js';
 const app = express();
 app.use(express.json({ limit: '10mb' }));
 
-// Protect all /api routes with Bearer token auth
-app.use('/api', requireAuth);
-
-// actual routes
+app.use('/api/:account_id', requireRegisteredAccount);
 app.use('/api/:account_id/sync', syncRoutes);
 app.use('/api/:account_id/files', fileRoutes);
 
