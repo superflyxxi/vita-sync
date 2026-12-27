@@ -63,7 +63,7 @@ pub fn default_roots() -> Vec<SyncRoot> {
 }
 
 pub fn default_ignore() -> Vec<String> {
-    vec!["VITASHELL".into(), "VSYNC0001".into()]
+    vec!["VITASHELL".into(), "VSYNC0001".into(), "ADRBUBMAN".into(), "AUTOPLUG2".into(), "RETROVITA".into(), "SKGB4TF1X".into()]
 }
 
 impl Default for ClientConfig {
