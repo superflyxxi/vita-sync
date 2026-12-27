@@ -2,7 +2,8 @@ use crate::config::{ClientConfig, SyncRoot};
 use crate::log::log_msg;
 use crate::scanner::{is_ignored, FileEntry};
 use serde::{Deserialize, Serialize};
-use std::fs::File;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub type DynError = Box<dyn std::error::Error>;
@@ -35,10 +36,11 @@ fn resolve_local_path(roots: &[SyncRoot], logical_path: &str) -> Option<PathBuf>
 
 pub fn run_sync(
     config: &ClientConfig,
+    account_id: &str,
     last_sync_at: u64,
     manifest: &[FileEntry],
 ) -> SyncResult<(usize, usize, u64)> {
-    let diff_url = format!("{}/api/sync/diff", config.server_url);
+    let diff_url = format!("{}/api/{}/sync/diff", config.server_url, account_id);
     let req_body = DiffRequest {
         device_id: config.device_id.clone(),
         last_sync_at,
@@ -70,7 +72,7 @@ pub fn run_sync(
         crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
-            upload_file(config, logical_path, &local_path)?;
+            upload_file(config, account_id, logical_path, &local_path)?;
         }
     }
 
@@ -78,15 +80,20 @@ pub fn run_sync(
         crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
             log_msg(&format!("[DN {}/{}] {}\n", i + 1, total_down, logical_path));
-            download_file_in_place(config, logical_path, &local_path)?;
+            download_file_in_place(config, account_id, logical_path, &local_path)?;
         }
     }
 
     Ok((total_up, total_down, diff.server_time))
 }
 
-fn upload_file(config: &ClientConfig, logical_path: &str, local_path: &Path) -> SyncResult<()> {
-    let url = format!("{}/api/files/{}", config.server_url, logical_path);
+fn upload_file(
+    config: &ClientConfig,
+    account_id: &str,
+    logical_path: &str,
+    local_path: &Path,
+) -> SyncResult<()> {
+    let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let file = File::open(local_path)?;
     ureq::put(&url)
         .set("Authorization", &format!("Bearer {}", config.api_token))
@@ -97,15 +104,15 @@ fn upload_file(config: &ClientConfig, logical_path: &str, local_path: &Path) -> 
 
 fn download_file_in_place(
     config: &ClientConfig,
+    account_id: &str,
     logical_path: &str,
     local_path: &Path,
 ) -> SyncResult<()> {
-    /*
-    if let Some(parent) = local_path.parent() {
+    /*if let Some(parent) = local_path.parent() {
         fs::create_dir_all(parent)?;
     }
 
-    let url = format!("{}/api/files/{}", config.server_url, logical_path);
+    let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let resp = ureq::get(&url)
         .set("Authorization", &format!("Bearer {}", config.api_token))
         .call()?;
@@ -119,6 +126,7 @@ fn download_file_in_place(
 
     let mut buf = [0u8; 8192];
     loop {
+        crate::keep_awake();
         let n = reader.read(&mut buf)?;
         if n == 0 {
             break;

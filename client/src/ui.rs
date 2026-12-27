@@ -45,6 +45,7 @@ struct UiState {
     tab: Tab,
     config_cursor: usize,
     device_id: String,
+    account_id: String,
     server_url: String,
     api_token: String,
     ignore_list: Vec<String>,
@@ -63,8 +64,8 @@ pub enum Action {
     Exit,
 }
 
-pub fn init_ui(cfg: &ClientConfig, last_sync_str: &str) {
-    let new_ui = unsafe { UiState::new(cfg, last_sync_str) };
+pub fn init_ui(cfg: &ClientConfig, account_id: &str, last_sync_str: &str) {
+    let new_ui = unsafe { UiState::new(cfg, account_id, last_sync_str) };
     if let Ok(mut guard) = UI_STATE.lock() {
         *guard = new_ui;
     }
@@ -232,7 +233,7 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
 }
 
 impl UiState {
-    unsafe fn new(cfg: &ClientConfig, last_sync_str: &str) -> Option<Self> {
+    unsafe fn new(cfg: &ClientConfig, account_id: &str, last_sync_str: &str) -> Option<Self> {
         let single_fb_size = (SCREEN_STRIDE * SCREEN_H * 4 + 0x3ffff) & !0x3ffff;
 
         let name0 = CString::new("vita_sync_fb0").ok()?;
@@ -273,6 +274,7 @@ impl UiState {
             tab: Tab::Sync,
             config_cursor: 0,
             device_id: cfg.device_id.clone(),
+            account_id: account_id.to_string(),
             server_url: cfg.server_url.clone(),
             api_token: cfg.api_token.clone(),
             ignore_list: cfg.ignore.clone(),
@@ -317,14 +319,17 @@ impl UiState {
         unsafe {
             self.fill_rect(0, 0, SCREEN_W, SCREEN_H, BG_COLOR);
 
+            // Top Tab Bar
             self.fill_rect(0, 0, SCREEN_W, 52, HEADER_BG);
             let sync_bg = if self.tab == Tab::Sync { TAB_ACTIVE } else { HEADER_BG };
             let cfg_bg = if self.tab == Tab::Config { TAB_ACTIVE } else { HEADER_BG };
-            self.fill_rect(16, 8, 220, 36, sync_bg);
-            self.fill_rect(248, 8, 240, 36, cfg_bg);
-            self.draw_text(28, 18, "[L] SYNC", TEXT_WHITE);
-            self.draw_text(260, 18, "[R] CONFIG", TEXT_WHITE);
-            self.draw_text(540, 18, &format!("DEV: {}", self.device_id), TEXT_MUTED);
+            self.fill_rect(16, 8, 176, 36, sync_bg);
+            self.fill_rect(202, 8, 200, 36, cfg_bg);
+            self.draw_text(26, 18, "[L] SYNC", TEXT_WHITE);
+            self.draw_text(212, 18, "[R] CONFIG", TEXT_WHITE);
+
+            let id_label = format!("DEV:{} | AID:{}", self.device_id, self.account_id);
+            self.draw_text(416, 18, &id_label, TEXT_MUTED);
 
             match self.tab {
                 Tab::Sync => self.draw_sync_tab(),

@@ -54,10 +54,12 @@ fn main() {
     unsafe {
         init_vita_modules();
     }
-    init_ui(&config, &last_sync_label);
+    let account_id = config::get_vita_account_id();
+    init_ui(&config, &account_id, &last_sync_label);
+    log_msg(&format!("Account ID: {}\n", account_id));
 
     if config.device_id != "change-me-device-id" {
-        execute_sync(&config, &mut state, false);
+        execute_sync(&config, &account_id, &mut state, false);
     } else {
         set_status(AppStatus::Error("PRESS [R] TO CONFIGURE DEVICE ID".into()));
     }
@@ -67,10 +69,10 @@ fn main() {
     loop {
         match poll_action(&mut prev_buttons, &mut config) {
             Action::TriggerSync => {
-                execute_sync(&config, &mut state, false);
+                execute_sync(&config, &account_id, &mut state, false);
             }
             Action::TriggerFullSync => {
-                execute_sync(&config, &mut state, true);
+                execute_sync(&config, &account_id, &mut state, true);
             }
             Action::SaveConfig(updated) => {
                 if let Err(e) = save_config(&updated) {
@@ -93,7 +95,7 @@ fn main() {
     }
 }
 
-fn execute_sync(config: &ClientConfig, state: &mut config::ClientState, force_full: bool) {
+fn execute_sync(config: &ClientConfig, account_id: &str, state: &mut config::ClientState, force_full: bool) {
     set_status(AppStatus::Syncing);
     let since = if force_full { 0 } else { state.last_sync_at };
     log_msg(&format!(
@@ -106,7 +108,7 @@ fn execute_sync(config: &ClientConfig, state: &mut config::ClientState, force_fu
     let manifest = build_manifest(&config.roots, &config.ignore, since);
     log_msg(&format!("Total scanned files: {}\n", manifest.len()));
 
-    match run_sync(config, since, &manifest) {
+    match run_sync(config, account_id, since, &manifest) {
         Ok((up, down, server_time)) => {
             let raw_ts = if server_time > 0 {
                 server_time
