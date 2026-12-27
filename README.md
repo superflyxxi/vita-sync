@@ -10,21 +10,45 @@ The PS Vita App starts up and syncs, by default, several saves to the server. Th
 Files are checked for modified times newer than the last sync attempt. The server will provide back a list of files that should be downloaded and uploaded
 and the app will do so.
 
-- Vita
-  - Save: `ux0:/user/00/savedata` 
-- PSP
-  - Saves: `ux0:/pspemu/PSP/SAVEDATA`
-  - Save States: `ux0:/pspemu/PSP/SAVESTATE`
-- RetroArch:
-  - Saves: `ux0:/data/retroarch/savefiles`
-  - Save States: `ux0:/data/retroarch/savestates`
-- RetroFlow
-  - Collections: `ux0:/data/RetroFlow/COLLECTIONS`
-  - Covers: `ux0:/data/RetroFlow/COVERS`
-  - Backgrounds: `ux0:/data/RetroFlow/BACKGROUNDS`
-
-The config for the app is saved in `/data/vita-sync/config.json`. By default, the above is used for `roots`. However, if there's something
+The config for the app is saved in `/data/vita-sync/config.json`. By default, the below is used for `roots`. However, if there's something
 missing, feel free to add to the config `roots` with the above and your additional directories.
+
+```json
+[
+  {
+    "prefix": "vita-saves",
+    "path": "ux0:/user/00/savedata",
+  },
+  {
+    "prefix": "psp-saves",
+    "path": "ux0:/pspemu/PSP/SAVEDATA",
+  },
+  {
+    "prefix": "psp-states",
+    "path": "ux0:/pspemu/PSP/SAVESTATE",
+  },
+  {
+    "prefix": "retroarch-saves",
+    "path": "ux0:/data/retroarch/savefiles",
+  },
+  {
+    "prefix": "retroarch-states",
+    "path": "ux0:/data/retroarch/savestates",
+  },
+  {
+    "prefix": "retroflow-collections",
+    "path": "ux0:/data/RetroFlow/COLLECTIONS",
+  },
+  {
+    "prefix": "retroflow-covers",
+    "path": "ux0:/data/RetroFlow/COVERS",
+  },
+  {
+    "prefix": "retroflow-backgrounds",
+    "path": "ux0:/data/RetroFlow/BACKGROUNDS",
+  },
+]
+```
 
 ## Server
 The server will take a list of files and their modified times and sha hashes. The server will compare with what's existing and provide a list of files
