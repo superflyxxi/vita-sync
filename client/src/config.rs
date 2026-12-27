@@ -18,7 +18,6 @@ pub struct SyncRoot {
 #[derive(Serialize, Deserialize)]
 pub struct ClientConfig {
     pub server_url: String,
-    pub api_token: String,
     pub device_id: String,
     #[serde(default = "default_roots")]
     pub roots: Vec<SyncRoot>,
@@ -59,7 +58,6 @@ impl Default for ClientConfig {
     fn default() -> Self {
         Self {
             server_url: "http://192.168.1.100:3000".into(),
-            api_token: "your-secret-token".into(),
             device_id: "change-me-device-id".into(),
             roots: default_roots(),
             ignore: default_ignore(),

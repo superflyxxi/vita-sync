@@ -47,7 +47,6 @@ struct UiState {
     device_id: String,
     account_id: String,
     server_url: String,
-    api_token: String,
     ignore_list: Vec<String>,
     last_sync_str: String,
     status: AppStatus,
@@ -158,7 +157,6 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                         pending_edit = match ui.config_cursor {
                             0 => Some((0, "Device ID".into(), cfg.device_id.clone(), 64)),
                             1 => Some((1, "Server URL".into(), cfg.server_url.clone(), 128)),
-                            2 => Some((2, "API Token".into(), cfg.api_token.clone(), 128)),
                             3 => Some((3, "Add Ignore Pattern".into(), String::new(), 128)),
                             _ => None,
                         };
@@ -172,7 +170,6 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                             ui.sync_from_config(cfg);
                             action = Action::SaveConfig(ClientConfig {
                                 server_url: cfg.server_url.clone(),
-                                api_token: cfg.api_token.clone(),
                                 device_id: cfg.device_id.clone(),
                                 roots: cfg.roots.clone(),
                                 ignore: cfg.ignore.clone(),
@@ -200,11 +197,7 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                     cfg.server_url = trimmed.trim_end_matches('/').to_string();
                     changed = true;
                 }
-                2 if !trimmed.is_empty() => {
-                    cfg.api_token = trimmed;
-                    changed = true;
-                }
-                3 if !trimmed.is_empty() && !cfg.ignore.contains(&trimmed) => {
+                2 if !trimmed.is_empty() && !cfg.ignore.contains(&trimmed) => {
                     cfg.ignore.push(trimmed);
                     changed = true;
                 }
@@ -220,7 +213,6 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                 }
                 return Action::SaveConfig(ClientConfig {
                     server_url: cfg.server_url.clone(),
-                    api_token: cfg.api_token.clone(),
                     device_id: cfg.device_id.clone(),
                     roots: cfg.roots.clone(),
                     ignore: cfg.ignore.clone(),
@@ -276,7 +268,6 @@ impl UiState {
             device_id: cfg.device_id.clone(),
             account_id: account_id.to_string(),
             server_url: cfg.server_url.clone(),
-            api_token: cfg.api_token.clone(),
             ignore_list: cfg.ignore.clone(),
             last_sync_str: last_sync_str.to_string(),
             status: AppStatus::Idle,
@@ -289,7 +280,6 @@ impl UiState {
     fn sync_from_config(&mut self, cfg: &ClientConfig) {
         self.device_id = cfg.device_id.clone();
         self.server_url = cfg.server_url.clone();
-        self.api_token = cfg.api_token.clone();
         self.ignore_list = cfg.ignore.clone();
     }
 
@@ -377,16 +367,9 @@ impl UiState {
             TEXT_MUTED,
         );
 
-        let masked_tok = if self.api_token.len() > 4 {
-            format!("{}****", &self.api_token[..4])
-        } else {
-            "****".into()
-        };
-
         let rows = [
             format!("DEVICE ID : {}", self.device_id),
             format!("SERVER URL: {}", self.server_url),
-            format!("API TOKEN : {}", masked_tok),
             "+ ADD IGNORE PATTERN...".to_string(),
         ];
 
