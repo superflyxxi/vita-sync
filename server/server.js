@@ -11,9 +11,9 @@ app.use(express.json({ limit: '10mb' }));
 // Protect all /api routes with Bearer token auth
 app.use('/api', requireAuth);
 
-// Mount specialized API routers
-app.use('/api/sync', syncRoutes);
-app.use('/api/files', fileRoutes);
+// actual routes
+app.use('/api/:account_id/sync', syncRoutes);
+app.use('/api/:account_id/files', fileRoutes);
 
 const server = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`Saves directory: ${SAVES_DIR}`);

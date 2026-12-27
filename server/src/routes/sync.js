@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { getSavesMap } from '../services/storage.js';
+import { getAccountSavesMap } from '../services/storage.js';
 
-const router = Router();
+const router = Router({ mergeParams: true });
 
 router.post('/diff', async (req, res) => {
+  const { account_id } = req.params;
   const { device_id, last_sync_at, files } = req.body;
-  if (!device_id || !Array.isArray(files)) {
+  if (!account_id || !device_id || !Array.isArray(files)) {
     return res.status(400).json({ error: 'Invalid payload' });
   }
 
@@ -15,7 +16,7 @@ router.post('/diff', async (req, res) => {
       last_sync_at === undefined || last_sync_at === null || Number(last_sync_at) <= 0;
     const sinceTimestamp = isFullScan ? 0 : Number(last_sync_at);
 
-    const serverMap = await getSavesMap();
+    const serverMap = await getAccountSavesMap(account_id);
     const clientMap = new Map(files.map((f) => [f.path, f]));
 
     const to_upload = [];
@@ -62,7 +63,6 @@ router.post('/diff', async (req, res) => {
       }
     }
 
-    // Ensure sce_sys/ files download before game data files
     to_download.sort((a, b) => {
       const aSys = a.includes('/sce_sys/') ? 0 : 1;
       const bSys = b.includes('/sce_sys/') ? 0 : 1;
@@ -71,7 +71,7 @@ router.post('/diff', async (req, res) => {
 
     res.json({ server_time, to_upload, to_download });
   } catch (err) {
-    console.error('[DIFF ERROR]', err);
+    console.error(`[DIFF ERROR:${account_id}]`, err);
     res.status(500).json({ error: 'Failed to diff saves' });
   }
 });
