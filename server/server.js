@@ -227,12 +227,11 @@ app.get('/api/files/*', (req, res) => {
   res.sendFile(resolved.fullPath);
 });
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Vita Save Server listening on http://0.0.0:${PORT}`);
+const server = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`Saves directory: ${SAVES_DIR}`);
-
   // Perform initial disk scan on startup before accepting requests
-  refreshSavesCache();
+  await refreshSavesCache();
+  console.log(`Vita Save Server listening on http://0.0.0:${PORT}`);
 });
 
 function shutdown(signal) {
