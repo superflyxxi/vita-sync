@@ -48,12 +48,21 @@ router.put('/*', async (req, res) => {
     await pipeline(req, writeStream);
 
     const sha256 = hash.digest('hex');
+
+    // Preserve incoming file mtime if provided by the client
+    const incomingMtimeMs = Number(req.headers['x-file-mtime']);
+    if (Number.isFinite(incomingMtimeMs) && incomingMtimeMs > 0) {
+      const mtimeSec = incomingMtimeMs / 1000;
+      await fsp.utimes(fullPath, mtimeSec, mtimeSec);
+    }
+
     const stat = await fsp.stat(fullPath);
+    const updated_at = Math.floor(stat.mtimeMs);
 
     updateCacheEntry(safeAccount, normalized, {
       sha256,
       size,
-      updated_at: Math.floor(stat.mtimeMs),
+      updated_at,
     });
 
     console.log(`[UPLOAD:${safeAccount}] ${deviceId} -> ${normalized} (${size} B)`);
@@ -65,7 +74,7 @@ router.put('/*', async (req, res) => {
   }
 });
 
-router.get('/*', (req, res) => {
+router.get('/*', async (req, res) => {
   const { account_id } = req.params;
   const logicalPath = req.params[0];
   const resolved = resolveSafeSavePath(account_id, logicalPath);
@@ -74,8 +83,15 @@ router.get('/*', (req, res) => {
     return res.status(404).json({ error: 'File not found' });
   }
 
-  console.log(`[DOWNLOAD:${resolved.safeAccount}] -> ${resolved.normalized}`);
-  res.sendFile(resolved.fullPath);
+  try {
+    const stat = await fsp.stat(resolved.fullPath);
+    res.setHeader('X-File-Mtime', Math.floor(stat.mtimeMs).toString());
+    console.log(`[DOWNLOAD:${resolved.safeAccount}] -> ${resolved.normalized}`);
+    res.sendFile(resolved.fullPath);
+  } catch (err) {
+    console.error(`[DOWNLOAD ERROR:${resolved.safeAccount}] ${resolved.normalized}:`, err);
+    res.status(500).json({ error: 'Failed to read file' });
+  }
 });
 
 export default router;
