@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::Path;
+use vitasdk_sys::psp2::registrymgr::sceRegMgrGetKeyBin;
 
 pub const STATE_DIR: &str = "ux0:/data/vita-sync";
 pub const CONFIG_FILE: &str = "ux0:/data/vita-sync/config.json";
@@ -109,4 +110,25 @@ pub fn load_state() -> ClientState {
 
 pub fn save_state(state: &ClientState) -> io::Result<()> {
     fs::write(STATE_FILE, serde_json::to_string_pretty(state)?)
+}
+
+pub fn get_vita_account_id() -> String {
+    let mut aid: u64 = 0;
+    let category = b"/CONFIG/NP\0";
+    let name = b"account_id\0";
+
+    let res = unsafe {
+        sceRegMgrGetKeyBin(
+            category.as_ptr() as *const _,
+            name.as_ptr() as *const _,
+            &mut aid as *mut u64 as *mut _,
+            std::mem::size_of::<u64>() as i32,
+        )
+    };
+
+    if res >= 0 && aid != 0 {
+        format!("{:016x}", aid)
+    } else {
+        "default".to_string()
+    }
 }
