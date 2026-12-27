@@ -118,7 +118,6 @@ fn download_file_in_place(
     logical_path: &str,
     local_path: &Path,
 ) -> SyncResult<()> {
-    /*
     if let Some(parent) = local_path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -159,7 +158,5 @@ fn download_file_in_place(
             }
         }
     }
-    */
     Ok(())
 }
-
