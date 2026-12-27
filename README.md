@@ -11,19 +11,19 @@ Files are checked for modified times newer than the last sync attempt. The serve
 and the app will do so.
 
 - Vita
-  - Save: `/user/00/savedata` 
+  - Save: `ux0:/user/00/savedata` 
 - PSP
-  - Saves: `/pspemu/PSP/SAVEDATA`
-  - Save States: `/pspemu/PSP/SAVESTATE`
+  - Saves: `ux0:/pspemu/PSP/SAVEDATA`
+  - Save States: `ux0:/pspemu/PSP/SAVESTATE`
 - RetroArch:
-  - Saves: `/data/retroarch/savefiles`
-  - Save States: `/data/retroarch/savestates`
+  - Saves: `ux0:/data/retroarch/savefiles`
+  - Save States: `ux0:/data/retroarch/savestates`
 - RetroFlow
-  - Collections: `/data/RetroFlow/COLLECTIONS`
-  - Covers: `/data/RetroFlow/COVERS`
-  - Backgrounds: `/data/RetroFlow/BACKGROUNDS`
+  - Collections: `ux0:/data/RetroFlow/COLLECTIONS`
+  - Covers: `ux0:/data/RetroFlow/COVERS`
+  - Backgrounds: `ux0:/data/RetroFlow/BACKGROUNDS`
 
-The config for the app is saved in `/data/vita-sync/config.json`. By default, the above is used for `roots` (found in `ux0:/`). However, if there's something
+The config for the app is saved in `/data/vita-sync/config.json`. By default, the above is used for `roots`. However, if there's something
 missing, feel free to add to the config `roots` with the above and your additional directories.
 
 ## Server
