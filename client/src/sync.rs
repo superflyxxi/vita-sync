@@ -71,11 +71,18 @@ pub fn run_sync(
     let total_down = download_queue.len();
     log_msg(&format!("Queue: {} upload, {} download\n", total_up, total_down));
 
+    // Build a quick lookup map from logical_path -> mtime_ms
+    let mtime_map: std::collections::HashMap<&str, u64> = manifest
+        .iter()
+        .map(|f| (f.path.as_str(), f.mtime_ms))
+        .collect();
+
     for (i, logical_path) in upload_queue.iter().enumerate() {
         crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
+            let mtime_ms = mtime_map.get(logical_path.as_str()).copied().unwrap_or(0);
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
-            upload_file(config, account_id, logical_path, &local_path)?;
+            upload_file(config, account_id, logical_path, &local_path, mtime_ms)?;
         }
     }
 
@@ -95,45 +102,64 @@ fn upload_file(
     account_id: &str,
     logical_path: &str,
     local_path: &Path,
+    mtime_ms: u64,
 ) -> SyncResult<()> {
     let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let file = File::open(local_path)?;
     ureq::put(&url)
         .set("X-Device-Id", &config.device_id)
+        .set("X-File-Mtime", &mtime_ms.to_string())
         .send(file)?;
     Ok(())
 }
-
 fn download_file_in_place(
     config: &ClientConfig,
     account_id: &str,
     logical_path: &str,
     local_path: &Path,
 ) -> SyncResult<()> {
-    /*if let Some(parent) = local_path.parent() {
+    /*
+    if let Some(parent) = local_path.parent() {
         fs::create_dir_all(parent)?;
     }
 
     let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
     let resp = ureq::get(&url).call()?;
 
-    let mut reader = resp.into_reader();
-    let mut out_file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(local_path)?;
+    // Read X-File-Mtime before consuming resp with into_reader()
+    let mtime_ms: Option<u64> = resp
+        .header("X-File-Mtime")
+        .and_then(|v| v.parse::<u64>().ok());
 
-    let mut buf = [0u8; 8192];
-    loop {
-        crate::keep_awake();
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
+    let mut reader = resp.into_reader();
+    {
+        let mut out_file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(local_path)?;
+
+        let mut buf = [0u8; 8192];
+        loop {
+            crate::keep_awake();
+            let n = reader.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            out_file.write_all(&buf[..n])?;
         }
-        out_file.write_all(&buf[..n])?;
+        out_file.flush()?;
+    } // Drop out_file so the handle is closed before updating mtime
+
+    if let Some(ms) = mtime_ms {
+        if ms > 0 {
+            let target_time = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+            if let Ok(f) = File::options().write(true).open(local_path) {
+                let _ = f.set_modified(target_time);
+            }
+        }
     }
-    out_file.flush()?;
     */
     Ok(())
 }
+
