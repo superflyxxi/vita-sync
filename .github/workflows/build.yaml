@@ -150,7 +150,7 @@ jobs:
           context: server
           file: ./server/Dockerfile
           push: true
-          load: false
+          load: true
           cache-to: type=inline 
           cache-from: ${{ vars.PRIVATE_DOCKER_REGISTRY }}/${{ vars.PRIVATE_DOCKER_ORG }}/vita-sync-server:latest
           tags: ${{ steps.docker_images.outputs.server_images }}
@@ -191,7 +191,7 @@ jobs:
           context: client
           file: ./client/Dockerfile
           push: ${{ needs.determine-version.outputs.is_release }}
-          load: false
+          load: true
           cache-to: type=inline 
           cache-from: ${{ vars.PRIVATE_DOCKER_REGISTRY }}/${{ vars.PRIVATE_DOCKER_ORG }}/vita-sync-client:latest
           tags: ${{ vars.PRIVATE_DOCKER_REGISTRY }}/${{ vars.PRIVATE_DOCKER_ORG }}/vita-sync-client:latest
