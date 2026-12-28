@@ -1,13 +1,11 @@
 use crate::ui::refresh_screen;
 use std::time::Duration;
-use vitasdk_sys::psp2::common_dialog::SceCommonDialogStatus;
-use vitasdk_sys::psp2::ime_dialog::{
+use vitasdk_sys::{
     sceImeDialogGetResult, sceImeDialogGetStatus, sceImeDialogInit, sceImeDialogTerm,
-    SceImeDialogButton, SceImeDialogParam, SceImeDialogResult, SCE_IME_DIALOG_MAX_TEXT_LENGTH,
+    SceImeDialogParam, SceImeDialogResult, PSP2_SDK_VERSION,
+    SCE_COMMON_DIALOG_MAGIC_NUMBER, SCE_COMMON_DIALOG_STATUS_FINISHED,
+    SCE_IME_DIALOG_BUTTON_ENTER, SCE_IME_DIALOG_MAX_TEXT_LENGTH,
 };
-
-const SCE_COMMON_DIALOG_MAGIC_NUMBER: u32 = 0xC0D1A109;
-const PSP2_SDK_VERSION: u32 = 0x03570011;
 
 fn str_to_utf16(s: &str) -> Vec<u16> {
     let mut v: Vec<u16> = s.encode_utf16().collect();
@@ -47,11 +45,11 @@ pub fn open_system_keyboard(title: &str, initial_text: &str, max_len: u32) -> Op
             refresh_screen();
 
             let status = sceImeDialogGetStatus();
-            if status == SceCommonDialogStatus::SCE_COMMON_DIALOG_STATUS_FINISHED {
+            if status == SCE_COMMON_DIALOG_STATUS_FINISHED {
                 let mut res: SceImeDialogResult = std::mem::zeroed();
                 sceImeDialogGetResult(&mut res);
 
-                if res.button == (SceImeDialogButton::SCE_IME_DIALOG_BUTTON_ENTER as i32) {
+                if res.button == (SCE_IME_DIALOG_BUTTON_ENTER as i32) {
                     let end = input_buf.iter().position(|&c| c == 0).unwrap_or(input_buf.len());
                     result_text = Some(String::from_utf16_lossy(&input_buf[..end]));
                 }

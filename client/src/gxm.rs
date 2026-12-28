@@ -1,24 +1,19 @@
 use std::ffi::{c_void, CString};
 use std::ptr;
 use std::sync::Mutex;
-use vitasdk_sys::psp2::common_dialog::{
-    sceCommonDialogSetConfigParam, sceCommonDialogUpdate, SceCommonDialogConfigParam,
-    SceCommonDialogUpdateParam,
-};
-use vitasdk_sys::psp2::display::{
-    sceDisplaySetFrameBuf, sceDisplayWaitVblankStart, SceDisplayFrameBuf,
-    SceDisplayPixelFormat, SceDisplaySetBufSync,
-};
-use vitasdk_sys::psp2::gxm::{
-    sceGxmColorSurfaceInit, sceGxmCreateContext, sceGxmDisplayQueueAddEntry,
-    sceGxmDisplayQueueFinish, sceGxmInitialize, sceGxmMapFragmentUsseMemory, sceGxmMapMemory,
-    sceGxmSyncObjectCreate, SceGxmColorFormat, SceGxmColorSurface, SceGxmColorSurfaceScaleMode,
-    SceGxmColorSurfaceType, SceGxmContext, SceGxmContextParams, SceGxmInitializeParams,
-    SceGxmMemoryAttribFlags, SceGxmSyncObject,
-};
-use vitasdk_sys::psp2::kernel::sysmem::{sceKernelAllocMemBlock, sceKernelGetMemBlockBase};
-use vitasdk_sys::psp2common::kernel::sysmem::{
-    SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW, SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE,
+use vitasdk_sys::{
+    sceCommonDialogSetConfigParam, sceCommonDialogUpdate, sceDisplaySetFrameBuf,
+    sceDisplayWaitVblankStart, sceGxmColorSurfaceInit, sceGxmCreateContext,
+    sceGxmDisplayQueueAddEntry, sceGxmDisplayQueueFinish, sceGxmInitialize,
+    sceGxmMapFragmentUsseMemory, sceGxmMapMemory, sceGxmSyncObjectCreate,
+    sceKernelAllocMemBlock, sceKernelGetMemBlockBase, SceCommonDialogConfigParam,
+    SceCommonDialogUpdateParam, SceDisplayFrameBuf, SceGxmColorSurface, SceGxmContext,
+    SceGxmContextParams, SceGxmInitializeParams, SceGxmSyncObject,
+    SCE_DISPLAY_PIXELFORMAT_A8B8G8R8, SCE_DISPLAY_SETBUF_NEXTFRAME,
+    SCE_GXM_COLOR_FORMAT_A8B8G8R8, SCE_GXM_COLOR_SURFACE_LINEAR,
+    SCE_GXM_COLOR_SURFACE_SCALE_NONE, SCE_GXM_MEMORY_ATTRIB_READ,
+    SCE_GXM_MEMORY_ATTRIB_WRITE, SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
+    SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE,
 };
 
 #[repr(C)]
@@ -32,11 +27,11 @@ unsafe extern "C" fn display_callback(callback_data: *const c_void) {
         size: std::mem::size_of::<SceDisplayFrameBuf>() as u32,
         base: data.address,
         pitch: 960,
-        pixelformat: SceDisplayPixelFormat::SCE_DISPLAY_PIXELFORMAT_A8B8G8R8,
+        pixelformat: SCE_DISPLAY_PIXELFORMAT_A8B8G8R8,
         width: 960,
         height: 544,
     };
-    sceDisplaySetFrameBuf(&fb, SceDisplaySetBufSync::SCE_DISPLAY_SETBUF_NEXTFRAME);
+    sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
     sceDisplayWaitVblankStart();
 }
 
@@ -63,8 +58,8 @@ unsafe fn alloc_mem(name: &str, mem_type: u32, size: u32) -> *mut c_void {
 }
 
 pub unsafe fn init_gxm(fb0: *mut u32, fb1: *mut u32, single_fb_size: usize) {
-    let rw_flags = SceGxmMemoryAttribFlags::SCE_GXM_MEMORY_ATTRIB_READ
-        | SceGxmMemoryAttribFlags::SCE_GXM_MEMORY_ATTRIB_WRITE;
+    let rw_flags = SCE_GXM_MEMORY_ATTRIB_READ
+        | SCE_GXM_MEMORY_ATTRIB_WRITE;
 
     let mut init_params: SceGxmInitializeParams = std::mem::zeroed();
     init_params.flags = 0;
@@ -114,9 +109,9 @@ pub unsafe fn init_gxm(fb0: *mut u32, fb1: *mut u32, single_fb_size: usize) {
     for i in 0..2 {
         let _ = sceGxmColorSurfaceInit(
             &mut surfaces[i],
-            SceGxmColorFormat::SCE_GXM_COLOR_FORMAT_A8B8G8R8,
-            SceGxmColorSurfaceType::SCE_GXM_COLOR_SURFACE_LINEAR,
-            SceGxmColorSurfaceScaleMode::SCE_GXM_COLOR_SURFACE_SCALE_NONE,
+            SCE_GXM_COLOR_FORMAT_A8B8G8R8,
+            SCE_GXM_COLOR_SURFACE_LINEAR,
+            SCE_GXM_COLOR_SURFACE_SCALE_NONE,
             0,
             960,
             544,
@@ -153,7 +148,7 @@ pub unsafe fn swap_gxm_frame(front_idx: usize, back_idx: usize) {
             let mut update_param: SceCommonDialogUpdateParam = std::mem::zeroed();
             update_param.renderTarget.colorSurfaceData = gxm.fbs[b_idx];
             update_param.renderTarget.surfaceType = 0;
-            update_param.renderTarget.colorFormat = SceGxmColorFormat::SCE_GXM_COLOR_FORMAT_A8B8G8R8;
+            update_param.renderTarget.colorFormat = SCE_GXM_COLOR_FORMAT_A8B8G8R8;
             update_param.renderTarget.width = 960;
             update_param.renderTarget.height = 544;
             update_param.renderTarget.strideInPixels = 960;

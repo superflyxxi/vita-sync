@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
-use vitasdk_sys::psp2::registrymgr::sceRegMgrGetKeyBin;
+use vitasdk_sys::sceRegMgrGetKeyBin;
 
 pub const STATE_DIR: &str = "ux0:/data/vita-sync";
 pub const CONFIG_FILE: &str = "ux0:/data/vita-sync/config.json";

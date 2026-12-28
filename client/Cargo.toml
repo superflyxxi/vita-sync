@@ -8,8 +8,26 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
 ureq = { version = "3.6", default-features = false, features = ["json"] }
-vitasdk-sys = "0.1"
 hex = "0.4"
+
+[dependencies.vitasdk-sys]
+version = "0.3"
+features = [
+    "SceAppUtil_stub",
+    "SceCommonDialog_stub",
+    "SceCtrl_stub",
+    "SceDisplay_stub",
+    "SceGxm_stub",
+    "SceIofilemgr_stub",
+    "SceLibKernel_stub",
+    "SceNet_stub",
+    "SceNetCtl_stub",
+    "SceProcessmgr_stub",
+    "SceRegistryMgr_stub",
+    "SceSysmem_stub",
+    "SceSysmodule_stub",
+]
+
 
 [package.metadata.vita]
 title_id = "VSYNC0001"
