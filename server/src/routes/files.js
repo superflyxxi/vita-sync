@@ -4,15 +4,55 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { HISTORY_DIR } from '../config.js';
+import { HISTORY_DIR, MAX_HISTORY_PER_FILE } from '../config.js';
 import {
   fileExists,
+  getAccountSavesMap,
   invalidateCache,
   resolveSafeSavePath,
   updateCacheEntry,
 } from '../services/storage.js';
 
 const router = Router({ mergeParams: true });
+
+// Keep only the newest MAX_HISTORY_PER_FILE snapshots for a given logicalPath
+async function pruneFileHistory(safeAccount, normalized) {
+  if (MAX_HISTORY_PER_FILE <= 0) return;
+
+  const accountHistoryRoot = path.join(HISTORY_DIR, safeAccount);
+  if (!fileExists(accountHistoryRoot)) return;
+
+  const entries = await fsp.readdir(accountHistoryRoot, { withFileTypes: true });
+  const snapshots = [];
+
+  for (const ent of entries) {
+    if (!ent.isDirectory()) continue;
+    const candidate = path.join(accountHistoryRoot, ent.name, normalized);
+    if (fileExists(candidate)) {
+      snapshots.push({ tsDir: ent.name, fullPath: candidate });
+    }
+  }
+
+  // ISO timestamps sort lexicographically oldest -> newest
+  snapshots.sort((a, b) => a.tsDir.localeCompare(b.tsDir));
+
+  while (snapshots.length > MAX_HISTORY_PER_FILE) {
+    const oldest = snapshots.shift();
+    await fsp.rm(oldest.fullPath, { force: true });
+
+    // Walk upward and remove empty parent directories inside that timestamp folder
+    let dir = path.dirname(oldest.fullPath);
+    while (dir.startsWith(accountHistoryRoot + path.sep) && dir !== accountHistoryRoot) {
+      const remaining = await fsp.readdir(dir);
+      if (remaining.length === 0) {
+        await fsp.rmdir(dir);
+        dir = path.dirname(dir);
+      } else {
+        break;
+      }
+    }
+  }
+}
 
 router.put('/*path', async (req, res) => {
   const { account_id } = req.params;
@@ -27,15 +67,9 @@ router.put('/*path', async (req, res) => {
   }
 
   const { safeAccount, normalized, fullPath } = resolved;
+  const tmpPath = `${fullPath}.${process.pid}.${Date.now()}.tmp`;
 
   try {
-    if (fileExists(fullPath)) {
-      const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      const backupPath = path.join(HISTORY_DIR, safeAccount, ts, normalized);
-      await fsp.mkdir(path.dirname(backupPath), { recursive: true });
-      await fsp.copyFile(fullPath, backupPath);
-    }
-
     await fsp.mkdir(path.dirname(fullPath), { recursive: true });
 
     const hash = crypto.createHash('sha256');
@@ -46,12 +80,27 @@ router.put('/*path', async (req, res) => {
       size += chunk.length;
     });
 
-    const writeStream = fs.createWriteStream(fullPath);
-    await pipeline(req, writeStream);
-
+    // Stream incoming upload to a temporary file on the Linux server first
+    await pipeline(req, fs.createWriteStream(tmpPath));
     const sha256 = hash.digest('base64');
 
-    // Preserve incoming file mtime if provided by the client
+    // Check if an existing file has different content before archiving a snapshot
+    if (fileExists(fullPath)) {
+      const accountMap = await getAccountSavesMap(safeAccount);
+      const prevEntry = accountMap.get(normalized);
+
+      if (!prevEntry || prevEntry.sha256 !== sha256) {
+        const ts = new Date().toISOString().replace(/[:.]/g, '-');
+        const backupPath = path.join(HISTORY_DIR, safeAccount, ts, normalized);
+        await fsp.mkdir(path.dirname(backupPath), { recursive: true });
+        await fsp.copyFile(fullPath, backupPath);
+        await pruneFileHistory(safeAccount, normalized);
+      }
+    }
+
+    // Atomically move the verified upload into place
+    await fsp.rename(tmpPath, fullPath);
+
     const incomingMtimeMs = Number(req.headers['x-file-mtime']);
     if (Number.isFinite(incomingMtimeMs) && incomingMtimeMs > 0) {
       const mtimeSec = incomingMtimeMs / 1000;
@@ -71,6 +120,7 @@ router.put('/*path', async (req, res) => {
     res.status(200).json({ ok: true, sha256, size });
   } catch (err) {
     console.error(`[UPLOAD ERROR:${safeAccount}] ${normalized}:`, err);
+    await fsp.rm(tmpPath, { force: true }).catch(() => {});
     invalidateCache(safeAccount);
     res.status(500).json({ error: 'Failed to store file' });
   }
