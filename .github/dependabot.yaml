@@ -9,29 +9,25 @@ updates:
     schedule:
       interval: "monthly"
     commit-message:
-      prefix: "fix"
-      prefix-development: "chore"
-      include: "scope"
+      prefix: "fix(server)"
+      prefix-development: "chore(server)"
   - package-ecosystem: "docker"
     directory: "/server"
     schedule:
       interval: "monthly"
     commit-message:
-      prefix: "fix"
-      include: "scope"
+      prefix: "fix(server)"
   - package-ecosystem: "docker"
     target-branch: "main"
     directory: "/client"
     schedule:
       interval: "monthly"
     commit-message:
-      prefix: "fix"
-      include: "scope"
+      prefix: "fix(client)"
   - package-ecosystem: "cargo"
     directory: "/client"
     schedule:
       interval: "monthly"
     commit-message:
-      prefix: "fix"
-      prefix-development: "chore"
-      include: "scope"
+      prefix: "fix(client)"
+      prefix-development: "chore(client)"
