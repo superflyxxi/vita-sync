@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { SAVES_DIR } from '../config.js';
 
 // Map<accountId, Map<logicalPath, { sha256, size, updated_at }>>
@@ -30,6 +31,12 @@ export function resolveSafeSavePath(accountId, logicalPath) {
   return { safeAccount, normalized, fullPath };
 }
 
+async function hashFileStream(fullPath) {
+  const hash = crypto.createHash('sha256');
+  await pipeline(fs.createReadStream(fullPath), hash);
+  return hash.digest('base64');
+}
+
 async function scanAccountDir(safeAccount) {
   const accountRoot = path.join(SAVES_DIR, safeAccount);
   const accountMap = new Map();
@@ -47,8 +54,7 @@ async function scanAccountDir(safeAccount) {
       } else if (ent.isFile()) {
         const rel = path.relative(accountRoot, fullPath).split(path.sep).join('/');
         const stat = await fsp.stat(fullPath);
-        const buf = await fsp.readFile(fullPath);
-        const sha256 = crypto.createHash('sha256').update(buf).digest('base64');
+        const sha256 = await hashFileStream(fullPath);
 
         accountMap.set(rel, {
           sha256,
@@ -99,7 +105,6 @@ export async function getAccountSavesMap(accountId) {
     return rootMap.get(safeAccount);
   }
 
-  // Rescan only this specific account if its entry was invalidated or newly created
   if (activeAccountScans.has(safeAccount)) {
     return activeAccountScans.get(safeAccount);
   }
