@@ -12,14 +12,14 @@
   <frame id="frame1">
     <liveitem>
       <text valign="bottom" align="left" text-align="left" text-valign="bottom" word-wrap="off" ellipsis="on">
-        <str size="24" color="#f2f2f2" shadow="on">Vita Sync (v__APP_VERSION__)</str>
+        <str size="24" color="#f2f2f2" shadow="on">Vita Sync</str>
       </text>
     </liveitem>
   </frame>
   <frame id="frame2">
     <liveitem>
       <text valign="top" align="left" text-align="left" text-valign="top" word-wrap="on" ellipsis="on">
-        <str size="20" color="#a09890" shadow="on">PS Vita, PSP, PS1 &amp; RetroArch Save Sync</str>
+        <str size="20" color="#a09890" shadow="on">v__APP_VERSION__</str>
       </text>
     </liveitem>
   </frame>
