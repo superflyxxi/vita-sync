@@ -48,7 +48,7 @@ async function scanAccountDir(safeAccount) {
         const rel = path.relative(accountRoot, fullPath).split(path.sep).join('/');
         const stat = await fsp.stat(fullPath);
         const buf = await fsp.readFile(fullPath);
-        const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+        const sha256 = crypto.createHash('sha256').update(buf).digest('base64');
 
         accountMap.set(rel, {
           sha256,

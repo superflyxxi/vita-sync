@@ -47,7 +47,7 @@ router.put('/*', async (req, res) => {
     const writeStream = fs.createWriteStream(fullPath);
     await pipeline(req, writeStream);
 
-    const sha256 = hash.digest('hex');
+    const sha256 = hash.digest('base64');
 
     // Preserve incoming file mtime if provided by the client
     const incomingMtimeMs = Number(req.headers['x-file-mtime']);
