@@ -1,10 +1,11 @@
-use crate::config::{ClientConfig, SyncRoot};
+use crate::config::{ClientConfig};
 use crate::log::log_msg;
 use crate::scanner::{is_ignored, FileEntry};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
 
 pub type DynError = Box<dyn std::error::Error>;
 pub type SyncResult<T> = Result<T, DynError>;
@@ -23,15 +24,10 @@ struct DiffResponse {
     to_download: Vec<String>,
 }
 
-fn resolve_local_path(roots: &[SyncRoot], logical_path: &str) -> Option<PathBuf> {
+fn resolve_local_path(sync_dirs: &BTreeMap<String, String>, logical_path: &str) -> Option<PathBuf> {
     let (prefix, rel) = logical_path.split_once('/')?;
-    for root_cfg in roots {
-        if root_cfg.prefix == prefix {
-            let base = root_cfg.path.trim_end_matches('/');
-            return Some(PathBuf::from(format!("{}/{}", base, rel)));
-        }
-    }
-    None
+    let base = sync_dirs.get(prefix)?.trim_end_matches('/');
+    Some(PathBuf::from(format!("{}/{}", base, rel)))
 }
 
 pub fn run_sync(
@@ -79,7 +75,7 @@ pub fn run_sync(
 
     for (i, logical_path) in upload_queue.iter().enumerate() {
         crate::keep_awake();
-        if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
+        if let Some(local_path) = resolve_local_path(&config.sync_dirs, logical_path) {
             let mtime_ms = mtime_map.get(logical_path.as_str()).copied().unwrap_or(0);
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
             upload_file(config, account_id, logical_path, &local_path, mtime_ms)?;
@@ -88,7 +84,7 @@ pub fn run_sync(
 
     for (i, logical_path) in download_queue.iter().enumerate() {
         crate::keep_awake();
-        if let Some(local_path) = resolve_local_path(&config.roots, logical_path) {
+        if let Some(local_path) = resolve_local_path(&config.sync_dirs, logical_path) {
             log_msg(&format!("[DN {}/{}] {}\n", i + 1, total_down, logical_path));
             download_file_in_place(config, account_id, logical_path, &local_path)?;
         }

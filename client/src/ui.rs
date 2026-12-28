@@ -171,7 +171,7 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                             action = Action::SaveConfig(ClientConfig {
                                 server_url: cfg.server_url.clone(),
                                 device_id: cfg.device_id.clone(),
-                                roots: cfg.roots.clone(),
+                                sync_dirs: cfg.sync_dirs.clone(),
                                 ignore: cfg.ignore.clone(),
                             });
                         }
@@ -214,7 +214,7 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                 return Action::SaveConfig(ClientConfig {
                     server_url: cfg.server_url.clone(),
                     device_id: cfg.device_id.clone(),
-                    roots: cfg.roots.clone(),
+                    sync_dirs: cfg.sync_dirs.clone(),
                     ignore: cfg.ignore.clone(),
                 });
             }

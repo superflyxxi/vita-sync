@@ -1,4 +1,3 @@
-use crate::config::SyncRoot;
 use crate::log::log_msg;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -7,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+use std::collections::BTreeMap;
 use vitasdk_sys::psp2::io::dirent::{sceIoDclose, sceIoDopen, sceIoDread};
 use vitasdk_sys::psp2common::kernel::iofilemgr::{
     SceIoAccessMode::{SCE_S_IFDIR, SCE_S_IFMT},
@@ -39,17 +39,17 @@ pub fn is_ignored(logical_path: &str, ignore_list: &[String]) -> bool {
 }
 
 pub fn build_manifest(
-    roots: &[SyncRoot],
+    sync_dirs: &BTreeMap<String, String>,
     ignore_list: &[String],
     last_sync_at: u64,
 ) -> Vec<FileEntry> {
     let mut entries = Vec::new();
-    for root_cfg in roots {
+    for (prefix, main_dir) in sync_dirs {
         let before = entries.len();
         match scan_dir_recursive(
-            &root_cfg.path,
-            &root_cfg.path,
-            &root_cfg.prefix,
+            main_dir,
+            main_dir,
+            prefix,
             ignore_list,
             last_sync_at,
             &mut entries,
@@ -61,13 +61,13 @@ pub fn build_manifest(
                     .filter(|e| !e.sha256.is_empty())
                     .count();
                 log_msg(&format!(
-                    "OK root: {} -> {} files ({} hashed)\n",
-                    root_cfg.prefix, count, hashed
+                    "OK dir: {} -> {} files ({} hashed)\n",
+                    prefix, count, hashed
                 ));
             }
             Err(e) => log_msg(&format!(
-                "SKIP root: {} ({}) -> {}\n",
-                root_cfg.prefix, root_cfg.path, e
+                "SKIP dir: {} ({}) -> {}\n",
+                prefix, main_dir, e
             )),
         }
     }
