@@ -18,16 +18,15 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --de
 RUN cargo install cargo-vita
 
 WORKDIR /build
+COPY sce_sys ./sce_sys
 
 # 3. Cache dependency + std compilation layer
 COPY Cargo.lock Cargo.toml ./
-#RUN mkdir src && echo "fn main() {}" > src/main.rs && \
-#	cargo generate-lockfile
 RUN mkdir src && echo "fn main() {}" > src/main.rs && \
 	cargo +nightly vita build vpk --release
+#	cargo generate-lockfile
 
 # 4. Copy ONLY src/ (and sce_sys/ if used) so Cargo.toml/Cargo.lock timestamps stay intact
-COPY sce_sys ./sce_sys
 COPY src ./src
 # Aloow specifying version
 ARG APP_VERSION=0.0.0
