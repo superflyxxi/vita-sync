@@ -5,11 +5,11 @@ use std::ffi::{CStr, CString};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 use std::collections::BTreeMap;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use vitasdk_sys::{
-    sceIoDclose, sceIoDopen, sceIoDread, SceIoDirent, SCE_S_IFDIR, SCE_S_IFMT,
+    sceIoDclose, sceIoDopen, sceIoDread, sceRtcGetTime64_t, SceDateTime, SceIoDirent,
+    SCE_S_IFDIR, SCE_S_IFMT,
 };
 
 #[derive(Serialize, Clone)]
@@ -123,16 +123,10 @@ fn scan_dir_recursive(
         } else {
             crate::keep_awake();
             let size = entry.d_stat.st_size.max(0) as u64;
-
-            let mtime_ms = fs::metadata(&child_path)
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-
+            let mtime_ms = sce_datetime_to_unix_ms(&entry.d_stat.st_mtime);
+            let threshold = last_sync_at.saturating_sub(10_000);
             let modified_since_last_sync =
-                last_sync_at == 0 || mtime_ms == 0 || mtime_ms > last_sync_at;
+                last_sync_at == 0 || mtime_ms == 0 || mtime_ms > threshold;
 
             // Only read & SHA-256 hash files that were modified since last_sync_at
             let sha256 = if modified_since_last_sync {
@@ -169,4 +163,16 @@ fn hash_file_sha256(path: &Path) -> io::Result<String> {
         hasher.update(&buf[..n]);
     }
     Ok(STANDARD.encode(hasher.finalize()))
+}
+
+fn sce_datetime_to_unix_ms(dt: &SceDateTime) -> u64 {
+    let mut unix_sec: u64 = 0;
+    let res = unsafe { sceRtcGetTime64_t(dt as *const SceDateTime, &mut unix_sec) };
+    if res >= 0 && unix_sec > 0 {
+        unix_sec
+            .saturating_mul(1000)
+            .saturating_add((dt.microsecond / 1000) as u64)
+    } else {
+        0
+    }
 }

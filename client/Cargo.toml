@@ -27,6 +27,7 @@ features = [
     "SceRegistryMgr_stub",
     "SceSysmem_stub",
     "SceSysmodule_stub",
+    "SceRtc_stub",
 ]
 
 
