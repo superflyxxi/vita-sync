@@ -318,7 +318,7 @@ impl UiState {
             self.draw_text(26, 18, "[L] SYNC", TEXT_WHITE);
             self.draw_text(212, 18, "[R] CONFIG", TEXT_WHITE);
 
-            let id_label = format!("DEV:{} | AID:{}", self.device_id, self.account_id);
+            let id_label = format!("{} | {}", self.account_id, self.device_id);
             self.draw_text(416, 18, &id_label, TEXT_MUTED);
 
             match self.tab {
