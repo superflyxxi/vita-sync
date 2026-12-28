@@ -4,9 +4,11 @@ use crate::ime::open_system_keyboard;
 use std::collections::VecDeque;
 use std::ffi::{c_void, CString};
 use std::sync::Mutex;
-use vitasdk_sys::psp2::ctrl::{sceCtrlPeekBufferPositive, SceCtrlButtons, SceCtrlData};
-use vitasdk_sys::psp2::kernel::sysmem::{sceKernelAllocMemBlock, sceKernelGetMemBlockBase};
-use vitasdk_sys::psp2common::kernel::sysmem::SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW;
+use vitasdk_sys::{
+    sceCtrlPeekBufferPositive, sceKernelAllocMemBlock, sceKernelGetMemBlockBase, SceCtrlData,
+    SCE_CTRL_CIRCLE, SCE_CTRL_CROSS, SCE_CTRL_DOWN, SCE_CTRL_LTRIGGER, SCE_CTRL_RTRIGGER,
+    SCE_CTRL_TRIANGLE, SCE_CTRL_UP, SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
+};
 
 const SCREEN_W: usize = 960;
 const SCREEN_H: usize = 544;
@@ -123,44 +125,44 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
         if let Some(ui) = guard.as_mut() {
             let is_btn = |b: u32| (pressed & b) != 0;
 
-            if is_btn(SceCtrlButtons::SCE_CTRL_LTRIGGER) {
+            if is_btn(SCE_CTRL_LTRIGGER) {
                 ui.tab = Tab::Sync;
                 ui.redraw();
                 return Action::None;
             }
-            if is_btn(SceCtrlButtons::SCE_CTRL_RTRIGGER) {
+            if is_btn(SCE_CTRL_RTRIGGER) {
                 ui.tab = Tab::Config;
                 ui.redraw();
                 return Action::None;
             }
-            if is_btn(SceCtrlButtons::SCE_CTRL_CIRCLE) {
+            if is_btn(SCE_CTRL_CIRCLE) {
                 return Action::Exit;
             }
 
             match ui.tab {
                 Tab::Sync => {
-                    if is_btn(SceCtrlButtons::SCE_CTRL_CROSS) {
+                    if is_btn(SCE_CTRL_CROSS) {
                         action = Action::TriggerSync;
-                    } else if is_btn(SceCtrlButtons::SCE_CTRL_TRIANGLE) {
+                    } else if is_btn(SCE_CTRL_TRIANGLE) {
                         action = Action::TriggerFullSync;
                     }
                 }
                 Tab::Config => {
                     let total_items = 3 + cfg.ignore.len();
-                    if is_btn(SceCtrlButtons::SCE_CTRL_UP) && ui.config_cursor > 0 {
+                    if is_btn(SCE_CTRL_UP) && ui.config_cursor > 0 {
                         ui.config_cursor -= 1;
-                    } else if is_btn(SceCtrlButtons::SCE_CTRL_DOWN)
+                    } else if is_btn(SCE_CTRL_DOWN)
                         && ui.config_cursor + 1 < total_items
                     {
                         ui.config_cursor += 1;
-                    } else if is_btn(SceCtrlButtons::SCE_CTRL_CROSS) {
+                    } else if is_btn(SCE_CTRL_CROSS) {
                         pending_edit = match ui.config_cursor {
                             0 => Some((0, "Device ID".into(), cfg.device_id.clone(), 64)),
                             1 => Some((1, "Server URL".into(), cfg.server_url.clone(), 128)),
                             2 => Some((2, "Add Ignore Pattern".into(), String::new(), 128)),
                             _ => None,
                         };
-                    } else if is_btn(SceCtrlButtons::SCE_CTRL_TRIANGLE) && ui.config_cursor >= 4 {
+                    } else if is_btn(SCE_CTRL_TRIANGLE) && ui.config_cursor >= 4 {
                         let idx = ui.config_cursor - 3;
                         if idx < cfg.ignore.len() {
                             cfg.ignore.remove(idx);

@@ -7,10 +7,8 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 use std::collections::BTreeMap;
-use vitasdk_sys::psp2::io::dirent::{sceIoDclose, sceIoDopen, sceIoDread};
-use vitasdk_sys::psp2common::kernel::iofilemgr::{
-    SceIoAccessMode::{SCE_S_IFDIR, SCE_S_IFMT},
-    SceIoDirent,
+use vitasdk_sys::{
+    sceIoDclose, sceIoDopen, sceIoDread, SceIoDirent, SCE_S_IFDIR, SCE_S_IFMT,
 };
 
 #[derive(Serialize, Clone)]

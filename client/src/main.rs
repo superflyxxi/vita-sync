@@ -16,13 +16,11 @@ use std::fs;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sync::run_sync;
 use ui::{init_ui, poll_action, set_last_sync, set_status, Action, AppStatus};
-use vitasdk_sys::psp2::apputil::{sceAppUtilInit, SceAppUtilBootParam, SceAppUtilInitParam};
-use vitasdk_sys::psp2::kernel::processmgr::{
-    sceKernelExitProcess, sceKernelPowerTick, SceKernelPowerTickType,
+use vitasdk_sys::{
+    sceAppUtilInit, sceKernelExitProcess, sceKernelPowerTick, sceNetCtlInit, sceNetInit,
+    sceSysmoduleLoadModule, SceAppUtilBootParam, SceAppUtilInitParam, SceNetInitParam,
+    SCE_KERNEL_POWER_TICK_DEFAULT, SCE_SYSMODULE_NET,
 };
-use vitasdk_sys::psp2::net::net::{sceNetInit, SceNetInitParam};
-use vitasdk_sys::psp2::net::netctl::sceNetCtlInit;
-use vitasdk_sys::psp2::sysmodule::{sceSysmoduleLoadModule, SceSysmoduleModuleId};
 
 #[no_mangle]
 pub static _newlib_heap_size_user: u32 = 16 * 1024 * 1024;
@@ -31,7 +29,7 @@ const TIMESTAMP_BUFFER_MS: u64 = 10_000;
 
 pub fn keep_awake() {
     unsafe {
-        sceKernelPowerTick(SceKernelPowerTickType::SCE_KERNEL_POWER_TICK_DEFAULT);
+        sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
     }
 }
 
@@ -143,7 +141,7 @@ unsafe fn init_vita_modules() {
     let mut boot_param: SceAppUtilBootParam = std::mem::zeroed();
     let _ = sceAppUtilInit(&mut init_param, &mut boot_param);
 
-    sceSysmoduleLoadModule(SceSysmoduleModuleId::SCE_SYSMODULE_NET);
+    sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
     let layout = std::alloc::Layout::from_size_align(1024 * 1024, 64).unwrap();
     let mem = std::alloc::alloc(layout);
     let mut net_init_param = SceNetInitParam {

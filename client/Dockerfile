@@ -31,7 +31,7 @@ COPY sce_sys ./sce_sys
 COPY src ./src
 # Aloow specifying version
 ARG APP_VERSION=0.0.0
-RUN sed -i -e "s/^version = \".*\"/version = \"${APP_VERSION}\"/" Cargo.toml && \
+RUN sed -i "0,/^version = .*/s//version = \"${APP_VERSION}\"/" Cargo.toml && \
 	sed -i "s/__APP_VERSION__/${APP_VERSION}/g" sce_sys/livearea/contents/template.xml && \
 	touch src/main.rs && \
 	cargo +nightly vita build vpk --release && \
