@@ -105,7 +105,7 @@ fn execute_sync(config: &ClientConfig, account_id: &str, state: &mut config::Cli
     ));
 
     let scan_started_at = current_unix_ms();
-    let manifest = build_manifest(&config.roots, &config.ignore, since);
+    let manifest = build_manifest(&config.sync_dirs, &config.ignore, since);
     log_msg(&format!("Total scanned files: {}\n", manifest.len()));
 
     match run_sync(config, account_id, since, &manifest) {

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -12,17 +13,11 @@ pub const LOG_FILE: &str = "ux0:/data/vita-sync/sync.log";
 pub const DEFAULT_SERVER_URL: &str = "http://192.168.1.100:3000";
 pub const DEFAULT_DEVICE_ID: &str = "change-me-device-id";
 
-#[derive(Serialize, Deserialize, Clone, PartialEq)]
-pub struct SyncRoot {
-    pub prefix: String,
-    pub path: String,
-}
-
 #[derive(Clone)]
 pub struct ClientConfig {
     pub server_url: String,
     pub device_id: String,
-    pub roots: Vec<SyncRoot>,
+    pub sync_dirs: BTreeMap<String, String>,
     pub ignore: Vec<String>,
 }
 
@@ -30,45 +25,21 @@ pub struct ClientConfig {
 struct StoredConfig {
     server_url: Option<String>,
     device_id: Option<String>,
-    roots: Option<Vec<SyncRoot>>,
+    sync_dirs: Option<BTreeMap<String, String>>,
     ignore: Option<Vec<String>>,
 }
 
-pub fn default_roots() -> Vec<SyncRoot> {
-    vec![
-        SyncRoot {
-            prefix: "vita-saves".into(),
-            path: "ux0:/user/00/savedata".into(),
-        },
-        SyncRoot {
-            prefix: "psp-saves".into(),
-            path: "ux0:/pspemu/PSP/SAVEDATA".into(),
-        },
-        SyncRoot {
-            prefix: "psp-states".into(),
-            path: "ux0:/pspemu/PSP/SAVESTATE".into(),
-        },
-        SyncRoot {
-            prefix: "retroarch-saves".into(),
-            path: "ux0:/data/retroarch/savefiles".into(),
-        },
-        SyncRoot {
-            prefix: "retroarch-states".into(),
-            path: "ux0:/data/retroarch/savestates".into(),
-        },
-        SyncRoot {
-            prefix: "retroflow-collections".into(),
-            path: "ux0:/data/RetroFlow/COLLECTIONS".into(),
-        },
-        SyncRoot {
-            prefix: "retroflow-covers".into(),
-            path: "ux0:/data/RetroFlow/COVERS".into(),
-        },
-        SyncRoot {
-            prefix: "retroflow-backgrounds".into(),
-            path: "ux0:/data/RetroFlow/BACKGROUNDS".into(),
-        },
-    ]
+pub fn default_sync_dirs() -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("vita-saves".into(), "ux0:/user/00/savedata".into()),
+        ("psp-saves".into(), "ux0:/pspemu/PSP/SAVEDATA".into()),
+        ("psp-states".into(), "ux0:/pspemu/PSP/SAVESTATE".into()),
+        ("retroarch-saves".into(), "ux0:/data/retroarch/savefiles".into()),
+        ("retroarch-states".into(), "ux0:/data/retroarch/savestates".into()),
+        ("retroflow-collections".into(), "ux0:/data/RetroFlow/COLLECTIONS".into()),
+        ("retroflow-covers".into(), "ux0:/data/RetroFlow/COVERS".into()),
+        ("retroflow-backgrounds".into(), "ux0:/data/RetroFlow/BACKGROUNDS".into()),
+    ])
 }
 
 pub fn default_ignore() -> Vec<String> {
@@ -87,7 +58,7 @@ impl Default for ClientConfig {
         Self {
             server_url: DEFAULT_SERVER_URL.into(),
             device_id: DEFAULT_DEVICE_ID.into(),
-            roots: default_roots(),
+            sync_dirs: default_sync_dirs(),
             ignore: default_ignore(),
         }
     }
@@ -106,7 +77,7 @@ impl From<StoredConfig> for ClientConfig {
                 .device_id
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| DEFAULT_DEVICE_ID.into()),
-            roots: stored.roots.unwrap_or_else(default_roots),
+            sync_dirs: stored.sync_dirs.unwrap_or_else(default_sync_dirs),
             ignore: stored.ignore.unwrap_or_else(default_ignore),
         }
     }
@@ -126,10 +97,10 @@ impl From<&ClientConfig> for StoredConfig {
             } else {
                 Some(cfg.device_id.clone())
             },
-            roots: if cfg.roots == default_roots() {
+            sync_dirs: if cfg.sync_dirs == default_sync_dirs() {
                 None
             } else {
-                Some(cfg.roots.clone())
+                Some(cfg.sync_dirs.clone())
             },
             ignore: if cfg.ignore == default_ignore() {
                 None
