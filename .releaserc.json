@@ -9,7 +9,7 @@
         "assets": [
           {
             "path": "artifacts/*",
-            "label": "vita-sync.vpk (${nextRelease.version})"
+            "label": "vita-sync.vpk (vpk)"
           }
         ]
       }
