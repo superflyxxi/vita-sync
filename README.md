@@ -29,6 +29,11 @@ directories.
 }
 ```
 
+The app supports partial sync, which will scan for changed files since that last sync, and full sync, which will
+capture hashes for all files to compare with server. Full sync is slower to find all the hashes, so the app will always
+start with a partial sync. You can run parital sync again with [CROSS] or you can use [TRIANGLE] to trigger a full
+sync.
+
 ## Server
 The server will take a list of files and their modified times and sha hashes. The server will compare with what's
 existing and provide a list of files that should be downloaded and uploaded. The data will be saved to the `DATA_DIR`
