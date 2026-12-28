@@ -8,10 +8,10 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use url::Url;
 
-const IO_BUF_SIZE: usize = 32 * 1024;
-
 pub type DynError = Box<dyn std::error::Error>;
 pub type SyncResult<T> = Result<T, DynError>;
+
+const IO_BUF_SIZE: usize = 32 * 1024;
 
 #[derive(Serialize)]
 struct DiffRequest {
@@ -33,12 +33,24 @@ fn resolve_local_path(sync_dirs: &BTreeMap<String, String>, logical_path: &str) 
     Some(PathBuf::from(format!("{}/{}", base, rel)))
 }
 
+fn build_file_url(server_url: &str, account_id: &str, logical_path: &str) -> SyncResult<String> {
+    let mut url = Url::parse(server_url)?;
+    url.path_segments_mut()
+        .map_err(|_| "Server URL cannot be a base")?
+        .extend(["api", account_id, "files"])
+        .extend(logical_path.split('/'));
+    Ok(url.into())
+}
+
 pub fn run_sync(
     config: &ClientConfig,
     account_id: &str,
     last_sync_at: u64,
     manifest: &[FileEntry],
 ) -> SyncResult<(usize, usize, u64)> {
+    // Reuse a single ureq::Agent across diff, uploads, and downloads for TCP keep-alive
+    let agent = ureq::Agent::new_with_defaults();
+
     let diff_url = format!("{}/api/{}/sync/diff", config.server_url, account_id);
     let req_body = DiffRequest {
         device_id: config.device_id.clone(),
@@ -46,7 +58,8 @@ pub fn run_sync(
         files: manifest.to_vec(),
     };
 
-    let resp = ureq::post(&diff_url)
+    let resp = agent
+        .post(&diff_url)
         .send_json(&req_body)
         .map_err(|e| match e {
             ureq::Error::StatusCode(code) => format!("HTTP {}", code),
@@ -81,15 +94,25 @@ pub fn run_sync(
         if let Some(local_path) = resolve_local_path(&config.sync_dirs, logical_path) {
             let mtime_ms = mtime_map.get(logical_path.as_str()).copied().unwrap_or(0);
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
-            upload_file(config, account_id, logical_path, &local_path, mtime_ms)?;
+            upload_file(&agent, config, account_id, logical_path, &local_path, mtime_ms)?;
         }
     }
+
+    // Allocate one 32 KiB buffer to reuse across all file downloads
+    let mut dl_buf = vec![0u8; IO_BUF_SIZE];
 
     for (i, logical_path) in download_queue.iter().enumerate() {
         crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.sync_dirs, logical_path) {
             log_msg(&format!("[DN {}/{}] {}\n", i + 1, total_down, logical_path));
-            download_file_in_place(config, account_id, logical_path, &local_path)?;
+            download_file_in_place(
+                &agent,
+                config,
+                account_id,
+                logical_path,
+                &local_path,
+                &mut dl_buf,
+            )?;
         }
     }
 
@@ -97,6 +120,7 @@ pub fn run_sync(
 }
 
 fn upload_file(
+    agent: &ureq::Agent,
     config: &ClientConfig,
     account_id: &str,
     logical_path: &str,
@@ -105,7 +129,8 @@ fn upload_file(
 ) -> SyncResult<()> {
     let url = build_file_url(&config.server_url, account_id, logical_path)?;
     let file = File::open(local_path)?;
-    ureq::put(&url)
+    agent
+        .put(&url)
         .header("X-Device-Id", &config.device_id)
         .header("X-File-Mtime", &mtime_ms.to_string())
         .send(ureq::SendBody::from_owned_reader(file))?;
@@ -113,17 +138,19 @@ fn upload_file(
 }
 
 fn download_file_in_place(
+    agent: &ureq::Agent,
     config: &ClientConfig,
     account_id: &str,
     logical_path: &str,
     local_path: &Path,
+    buf: &mut [u8],
 ) -> SyncResult<()> {
     if let Some(parent) = local_path.parent() {
         fs::create_dir_all(parent)?;
     }
 
     let url = build_file_url(&config.server_url, account_id, logical_path)?;
-    let resp = ureq::get(&url).call()?;
+    let resp = agent.get(&url).call()?;
 
     let mtime_ms: Option<u64> = resp
         .headers()
@@ -139,10 +166,9 @@ fn download_file_in_place(
             .truncate(true)
             .open(local_path)?;
 
-        let mut buf = vec![0u8; IO_BUF_SIZE];
         loop {
             crate::keep_awake();
-            let n = reader.read(&mut buf)?;
+            let n = reader.read(buf)?;
             if n == 0 {
                 break;
             }
@@ -162,13 +188,3 @@ fn download_file_in_place(
 
     Ok(())
 }
-
-fn build_file_url(server_url: &str, account_id: &str, logical_path: &str) -> SyncResult<String> {
-    let mut url = Url::parse(server_url)?;
-    url.path_segments_mut()
-        .map_err(|_| "Server URL cannot be a base")?
-        .extend(["api", account_id, "files"])
-        .extend(logical_path.split('/'));
-    Ok(url.into())
-}
-
