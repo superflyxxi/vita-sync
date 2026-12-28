@@ -8,6 +8,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use url::Url;
 
+const IO_BUF_SIZE: usize = 32 * 1024;
+
 pub type DynError = Box<dyn std::error::Error>;
 pub type SyncResult<T> = Result<T, DynError>;
 
@@ -137,7 +139,7 @@ fn download_file_in_place(
             .truncate(true)
             .open(local_path)?;
 
-        let mut buf = [0u8; 8192];
+        let mut buf = vec![0u8; IO_BUF_SIZE];
         loop {
             crate::keep_awake();
             let n = reader.read(&mut buf)?;

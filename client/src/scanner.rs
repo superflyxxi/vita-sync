@@ -2,7 +2,7 @@ use crate::log::log_msg;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 use std::collections::BTreeMap;
@@ -11,6 +11,8 @@ use vitasdk_sys::{
     sceIoDclose, sceIoDopen, sceIoDread, sceRtcGetTime64_t, SceDateTime, SceIoDirent,
     SCE_S_IFDIR, SCE_S_IFMT,
 };
+
+const IO_BUF_SIZE: usize = 32 * 1024;
 
 #[derive(Serialize, Clone)]
 pub struct FileEntry {
@@ -154,7 +156,7 @@ fn scan_dir_recursive(
 fn hash_file_sha256(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 8192];
+    let mut buf = vec![0u8; IO_BUF_SIZE];
     loop {
         let n = file.read(&mut buf)?;
         if n == 0 {
