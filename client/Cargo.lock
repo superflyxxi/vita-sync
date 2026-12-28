@@ -582,6 +582,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+ "url",
  "vitasdk-sys",
 ]
 

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use url::Url;
 
 pub type DynError = Box<dyn std::error::Error>;
 pub type SyncResult<T> = Result<T, DynError>;
@@ -100,7 +101,7 @@ fn upload_file(
     local_path: &Path,
     mtime_ms: u64,
 ) -> SyncResult<()> {
-    let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
+    let url = build_file_url(&config.server_url, account_id, logical_path)?;
     let file = File::open(local_path)?;
     ureq::put(&url)
         .header("X-Device-Id", &config.device_id)
@@ -119,7 +120,7 @@ fn download_file_in_place(
         fs::create_dir_all(parent)?;
     }
 
-    let url = format!("{}/api/{}/files/{}", config.server_url, account_id, logical_path);
+    let url = build_file_url(&config.server_url, account_id, logical_path)?;
     let resp = ureq::get(&url).call()?;
 
     let mtime_ms: Option<u64> = resp
@@ -159,3 +160,13 @@ fn download_file_in_place(
 
     Ok(())
 }
+
+fn build_file_url(server_url: &str, account_id: &str, logical_path: &str) -> SyncResult<String> {
+    let mut url = Url::parse(server_url)?;
+    url.path_segments_mut()
+        .map_err(|_| "Server URL cannot be a base")?
+        .extend(["api", account_id, "files"])
+        .extend(logical_path.split('/'));
+    Ok(url.into())
+}
+
