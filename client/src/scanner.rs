@@ -7,6 +7,7 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 use std::collections::BTreeMap;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use vitasdk_sys::{
     sceIoDclose, sceIoDopen, sceIoDread, SceIoDirent, SCE_S_IFDIR, SCE_S_IFMT,
 };
@@ -59,12 +60,12 @@ pub fn build_manifest(
                     .filter(|e| !e.sha256.is_empty())
                     .count();
                 log_msg(&format!(
-                    "OK dir: {} -> {} files ({} hashed)\n",
+                    "OK {} -> {} files ({} hashed)\n",
                     prefix, count, hashed
                 ));
             }
             Err(e) => log_msg(&format!(
-                "SKIP dir: {} ({}) -> {}\n",
+                "SKIP {} ({}) -> {}\n",
                 prefix, main_dir, e
             )),
         }
@@ -167,5 +168,5 @@ fn hash_file_sha256(path: &Path) -> io::Result<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(hex::encode(hasher.finalize()))
+    Ok(STANDARD.encode(hasher.finalize()))
 }
