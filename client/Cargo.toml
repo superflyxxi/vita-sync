@@ -9,6 +9,7 @@ serde_json = "1.0"
 sha2 = "0.11"
 ureq = { version = "3.6", default-features = false, features = ["json"] }
 hex = "0.4"
+url = "2"
 
 [dependencies.vitasdk-sys]
 version = "0.3"
