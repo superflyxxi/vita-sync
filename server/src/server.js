@@ -4,6 +4,7 @@ import { requireRegisteredAccount } from './middleware/accountGuard.js'
 import syncRoutes from './routes/sync.js';
 import fileRoutes from './routes/files.js';
 import { refreshSavesCache } from './services/storage.js';
+import gameRoutes from './routes/games.js';
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -11,6 +12,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/api/:account_id', requireRegisteredAccount);
 app.use('/api/:account_id/sync', syncRoutes);
 app.use('/api/:account_id/files', fileRoutes);
+app.use('/api/:account_id/games', gameRoutes);
 
 const server = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`Saves directory: ${SAVES_DIR}`);
