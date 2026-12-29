@@ -18,6 +18,7 @@ pub struct ClientConfig {
     pub server_url: String,
     pub device_id: String,
     pub sync_dirs: BTreeMap<String, String>,
+    pub game_dirs: BTreeMap<String, String>,
     pub ignore: Vec<String>,
 }
 
@@ -26,6 +27,7 @@ struct StoredConfig {
     server_url: Option<String>,
     device_id: Option<String>,
     sync_dirs: Option<BTreeMap<String, String>>,
+    game_dirs: Option<BTreeMap<String, String>>,
     ignore: Option<Vec<String>>,
 }
 
@@ -41,6 +43,17 @@ pub fn default_sync_dirs() -> BTreeMap<String, String> {
         ("retroflow-backgrounds".into(), "ux0:/data/RetroFlow/BACKGROUNDS".into()),
         ("trophy-data".into(), "ur0:/user/00/trophy/data".into()),
 // conf is app confg        ("trophy-conf".into(), "ur0:/user/00/trophy/conf".into()),
+    ])
+}
+
+pub fn default_game_dirs() -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("retroflow".into(), "ux0:/data/RetroFlow/ROMS".into()),
+        ("vita-app".into(), "ux0:/app".into()),
+        ("vita-appcont".into(), "ux0:/appcont".into()),
+        ("vita-appmeta".into(), "ux0:/appmeta".into()),
+        ("psp".into(), "ux0:/pspemu/PSP/GAME".into()),
+        ("psp-iso".into(), "ux0:/pspemu/PSP/ISO".into()),
     ])
 }
 
@@ -61,6 +74,7 @@ impl Default for ClientConfig {
             server_url: DEFAULT_SERVER_URL.into(),
             device_id: DEFAULT_DEVICE_ID.into(),
             sync_dirs: default_sync_dirs(),
+            game_dirs: default_game_dirs(),
             ignore: default_ignore(),
         }
     }
@@ -80,6 +94,7 @@ impl From<StoredConfig> for ClientConfig {
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| DEFAULT_DEVICE_ID.into()),
             sync_dirs: stored.sync_dirs.unwrap_or_else(default_sync_dirs),
+            game_dirs: stored.game_dirs.unwrap_or_else(default_game_dirs),
             ignore: stored.ignore.unwrap_or_else(default_ignore),
         }
     }
@@ -103,6 +118,11 @@ impl From<&ClientConfig> for StoredConfig {
                 None
             } else {
                 Some(cfg.sync_dirs.clone())
+            },
+            game_dirs: if cfg.game_dirs == default_game_dirs() {
+                None
+            } else {
+                Some(cfg.game_dirs.clone())
             },
             ignore: if cfg.ignore == default_ignore() {
                 None

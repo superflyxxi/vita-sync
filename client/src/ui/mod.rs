@@ -1,29 +1,25 @@
+mod config_tab;
+mod draw;
+mod games_tab;
+mod sync_tab;
+
 use crate::config::ClientConfig;
-use crate::font::glyph_8x8;
+use crate::games::GameEntry;
 use crate::ime::open_system_keyboard;
+use draw::{
+    draw_text, fill_rect, BG_COLOR, HEADER_BG, MAX_COLS, MAX_LOGS, SCREEN_H, SCREEN_STRIDE,
+    SCREEN_W, TAB_ACTIVE, TEXT_MUTED, TEXT_WHITE,
+};
 use std::collections::VecDeque;
 use std::ffi::{c_void, CString};
 use std::sync::Mutex;
 use vitasdk_sys::{
     sceCtrlPeekBufferPositive, sceKernelAllocMemBlock, sceKernelGetMemBlockBase, SceCtrlData,
-    SCE_CTRL_CIRCLE, SCE_CTRL_CROSS, SCE_CTRL_DOWN, SCE_CTRL_LTRIGGER, SCE_CTRL_RTRIGGER,
-    SCE_CTRL_TRIANGLE, SCE_CTRL_UP, SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
+    SCE_CTRL_CIRCLE, SCE_CTRL_LTRIGGER, SCE_CTRL_RTRIGGER,
+    SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
 };
 
-const SCREEN_W: usize = 960;
-const SCREEN_H: usize = 544;
-const SCREEN_STRIDE: usize = 960;
-const MAX_LOGS: usize = 20;
-const MAX_COLS: usize = 56;
-
-const BG_COLOR: u32 = 0xFF1E1A16;
-const HEADER_BG: u32 = 0xFF332922;
-const TAB_ACTIVE: u32 = 0xFF8C5A2B;
-const ROW_SELECTED: u32 = 0xFF4A3B30;
-const KEY_BG: u32 = 0xFF2D2723;
-const TEXT_WHITE: u32 = 0xFFF2F2F2;
-const TEXT_MUTED: u32 = 0xFFA09890;
-const TEXT_ACCENT: u32 = 0xFF5CE68A;
+pub type PendingEdit = (usize, String, String, u32);
 
 static UI_STATE: Mutex<Option<UiState>> = Mutex::new(None);
 
@@ -36,23 +32,26 @@ pub enum AppStatus {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Tab {
+pub enum Tab {
     Sync,
+    Games,
     Config,
 }
 
-struct UiState {
-    fb_ptrs: [*mut u32; 2],
-    active_idx: usize,
-    tab: Tab,
-    config_cursor: usize,
-    device_id: String,
-    account_id: String,
-    server_url: String,
-    ignore_list: Vec<String>,
-    last_sync_str: String,
-    status: AppStatus,
-    logs: VecDeque<String>,
+pub struct UiState {
+    pub fb_ptrs: [*mut u32; 2],
+    pub active_idx: usize,
+    pub tab: Tab,
+    pub config_cursor: usize,
+    pub games_cursor: usize,
+    pub games: Vec<GameEntry>,
+    pub device_id: String,
+    pub account_id: String,
+    pub server_url: String,
+    pub ignore_list: Vec<String>,
+    pub last_sync_str: String,
+    pub status: AppStatus,
+    pub logs: VecDeque<String>,
 }
 
 unsafe impl Send for UiState {}
@@ -61,6 +60,10 @@ pub enum Action {
     None,
     TriggerSync,
     TriggerFullSync,
+    RefreshGames,
+    BackupGame(GameEntry),
+    RestoreGame(GameEntry),
+    BackupAllGames(Vec<GameEntry>),
     SaveConfig(ClientConfig),
     Exit,
 }
@@ -69,6 +72,18 @@ pub fn init_ui(cfg: &ClientConfig, account_id: &str, last_sync_str: &str) {
     let new_ui = unsafe { UiState::new(cfg, account_id, last_sync_str) };
     if let Ok(mut guard) = UI_STATE.lock() {
         *guard = new_ui;
+    }
+}
+
+pub fn set_games_list(games: Vec<GameEntry>) {
+    if let Ok(mut guard) = UI_STATE.lock() {
+        if let Some(ui) = guard.as_mut() {
+            ui.games = games;
+            if ui.games_cursor >= ui.games.len() {
+                ui.games_cursor = ui.games.len().saturating_sub(1);
+            }
+            ui.redraw();
+        }
     }
 }
 
@@ -118,73 +133,48 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
         return Action::None;
     }
 
-    let mut pending_edit: Option<(usize, String, String, u32)> = None;
+    let mut pending_edit: Option<PendingEdit> = None;
     let mut action = Action::None;
 
     if let Ok(mut guard) = UI_STATE.lock() {
         if let Some(ui) = guard.as_mut() {
-            let is_btn = |b: u32| (pressed & b) != 0;
-
-            if is_btn(SCE_CTRL_LTRIGGER) {
-                ui.tab = Tab::Sync;
+            if (pressed & SCE_CTRL_LTRIGGER) != 0 {
+                ui.tab = match ui.tab {
+                    Tab::Sync => Tab::Config,
+                    Tab::Games => Tab::Sync,
+                    Tab::Config => Tab::Games,
+                };
+                if ui.tab == Tab::Games && ui.games.is_empty() {
+                    action = Action::RefreshGames;
+                }
                 ui.redraw();
-                return Action::None;
+                return action;
             }
-            if is_btn(SCE_CTRL_RTRIGGER) {
-                ui.tab = Tab::Config;
+            if (pressed & SCE_CTRL_RTRIGGER) != 0 {
+                ui.tab = match ui.tab {
+                    Tab::Sync => Tab::Games,
+                    Tab::Games => Tab::Config,
+                    Tab::Config => Tab::Sync,
+                };
+                if ui.tab == Tab::Games && ui.games.is_empty() {
+                    action = Action::RefreshGames;
+                }
                 ui.redraw();
-                return Action::None;
+                return action;
             }
-            if is_btn(SCE_CTRL_CIRCLE) {
+            if (pressed & SCE_CTRL_CIRCLE) != 0 {
                 return Action::Exit;
             }
 
-            match ui.tab {
-                Tab::Sync => {
-                    if is_btn(SCE_CTRL_CROSS) {
-                        action = Action::TriggerSync;
-                    } else if is_btn(SCE_CTRL_TRIANGLE) {
-                        action = Action::TriggerFullSync;
-                    }
-                }
-                Tab::Config => {
-                    let total_items = 3 + cfg.ignore.len();
-                    if is_btn(SCE_CTRL_UP) && ui.config_cursor > 0 {
-                        ui.config_cursor -= 1;
-                    } else if is_btn(SCE_CTRL_DOWN)
-                        && ui.config_cursor + 1 < total_items
-                    {
-                        ui.config_cursor += 1;
-                    } else if is_btn(SCE_CTRL_CROSS) {
-                        pending_edit = match ui.config_cursor {
-                            0 => Some((0, "Device ID".into(), cfg.device_id.clone(), 64)),
-                            1 => Some((1, "Server URL".into(), cfg.server_url.clone(), 128)),
-                            2 => Some((2, "Add Ignore Pattern".into(), String::new(), 128)),
-                            _ => None,
-                        };
-                    } else if is_btn(SCE_CTRL_TRIANGLE) && ui.config_cursor >= 4 {
-                        let idx = ui.config_cursor - 3;
-                        if idx < cfg.ignore.len() {
-                            cfg.ignore.remove(idx);
-                            if ui.config_cursor >= 3 + cfg.ignore.len() && ui.config_cursor > 0 {
-                                ui.config_cursor -= 1;
-                            }
-                            ui.sync_from_config(cfg);
-                            action = Action::SaveConfig(ClientConfig {
-                                server_url: cfg.server_url.clone(),
-                                device_id: cfg.device_id.clone(),
-                                sync_dirs: cfg.sync_dirs.clone(),
-                                ignore: cfg.ignore.clone(),
-                            });
-                        }
-                    }
-                }
-            }
+            action = match ui.tab {
+                Tab::Sync => sync_tab::handle_input(pressed),
+                Tab::Games => games_tab::handle_input(ui, pressed),
+                Tab::Config => config_tab::handle_input(ui, pressed, cfg, &mut pending_edit),
+            };
             ui.redraw();
         }
     }
 
-    // Open the system keyboard AFTER dropping the UI_STATE mutex lock so refresh_screen() never deadlocks
     if let Some((cursor, title, initial, max_len)) = pending_edit {
         if let Some(val) = open_system_keyboard(&title, &initial, max_len) {
             let trimmed = val.trim().to_string();
@@ -213,12 +203,7 @@ pub fn poll_action(prev_buttons: &mut u32, cfg: &mut ClientConfig) -> Action {
                         ui.redraw();
                     }
                 }
-                return Action::SaveConfig(ClientConfig {
-                    server_url: cfg.server_url.clone(),
-                    device_id: cfg.device_id.clone(),
-                    sync_dirs: cfg.sync_dirs.clone(),
-                    ignore: cfg.ignore.clone(),
-                });
+                return Action::SaveConfig(cfg.clone());
             }
         }
     }
@@ -259,7 +244,6 @@ impl UiState {
 
         let fb0 = base0 as *mut u32;
         let fb1 = base1 as *mut u32;
-
         crate::gxm::init_gxm(fb0, fb1, single_fb_size);
 
         let mut ui = Self {
@@ -267,6 +251,8 @@ impl UiState {
             active_idx: 0,
             tab: Tab::Sync,
             config_cursor: 0,
+            games_cursor: 0,
+            games: Vec::new(),
             device_id: cfg.device_id.clone(),
             account_id: account_id.to_string(),
             server_url: cfg.server_url.clone(),
@@ -279,17 +265,13 @@ impl UiState {
         Some(ui)
     }
 
-    fn sync_from_config(&mut self, cfg: &ClientConfig) {
+    pub fn sync_from_config(&mut self, cfg: &ClientConfig) {
         self.device_id = cfg.device_id.clone();
         self.server_url = cfg.server_url.clone();
         self.ignore_list = cfg.ignore.clone();
     }
 
-    fn back_buf(&self) -> *mut u32 {
-        self.fb_ptrs[1 - self.active_idx]
-    }
-
-    fn push_log(&mut self, text: &str) {
+    pub fn push_log(&mut self, text: &str) {
         for raw in text.lines() {
             let trimmed = if raw.len() > MAX_COLS {
                 format!("{}...", &raw[..MAX_COLS - 3])
@@ -303,133 +285,40 @@ impl UiState {
         }
         self.redraw();
     }
-    fn redraw(&mut self) {
+
+    pub fn redraw(&mut self) {
         let target_idx = 1 - self.active_idx;
-        if self.fb_ptrs[target_idx].is_null() {
+        let buf = self.fb_ptrs[target_idx];
+        if buf.is_null() {
             return;
         }
         unsafe {
-            self.fill_rect(0, 0, SCREEN_W, SCREEN_H, BG_COLOR);
+            fill_rect(buf, 0, 0, SCREEN_W, SCREEN_H, BG_COLOR);
 
-            // Top Tab Bar
-            self.fill_rect(0, 0, SCREEN_W, 52, HEADER_BG);
+            fill_rect(buf, 0, 0, SCREEN_W, 52, HEADER_BG);
             let sync_bg = if self.tab == Tab::Sync { TAB_ACTIVE } else { HEADER_BG };
+            let games_bg = if self.tab == Tab::Games { TAB_ACTIVE } else { HEADER_BG };
             let cfg_bg = if self.tab == Tab::Config { TAB_ACTIVE } else { HEADER_BG };
-            self.fill_rect(16, 8, 176, 36, sync_bg);
-            self.fill_rect(202, 8, 200, 36, cfg_bg);
-            self.draw_text(26, 18, "[L] SYNC", TEXT_WHITE);
-            self.draw_text(212, 18, "[R] CONFIG", TEXT_WHITE);
 
-            let id_label = format!("{} | {}", self.account_id, self.device_id);
-            self.draw_text(416, 18, &id_label, TEXT_MUTED);
+            fill_rect(buf, 12, 8, 146, 36, sync_bg);
+            fill_rect(buf, 164, 8, 104, 36, games_bg);
+            fill_rect(buf, 274, 8, 176, 36, cfg_bg);
+
+            draw_text(buf, 20, 18, "[L]SYNC", TEXT_WHITE);
+            draw_text(buf, 176, 18, "GAMES", TEXT_WHITE);
+            draw_text(buf, 282, 18, "[R]CONFIG", TEXT_WHITE);
+
+            let id_label = format!("{}|{}", self.device_id, self.account_id);
+            draw_text(buf, 462, 18, &id_label, TEXT_MUTED);
 
             match self.tab {
-                Tab::Sync => self.draw_sync_tab(),
-                Tab::Config => self.draw_config_tab(),
+                Tab::Sync => sync_tab::draw(self, buf),
+                Tab::Games => games_tab::draw(self, buf),
+                Tab::Config => config_tab::draw(self, buf),
             }
 
             crate::gxm::swap_gxm_frame(self.active_idx, target_idx);
             self.active_idx = target_idx;
-        }
-    }
-
-    unsafe fn draw_sync_tab(&self) {
-        let is_busy = self.status == AppStatus::Syncing;
-        let btn_color = if is_busy { KEY_BG } else { TAB_ACTIVE };
-        self.fill_rect(20, 68, 280, 42, btn_color);
-        self.draw_text(
-            32,
-            81,
-            if is_busy { "  SYNCING..." } else { "[X] SYNC NOW" },
-            TEXT_WHITE,
-        );
-
-        self.draw_text(320, 72, "[TRIANGLE] FULL RESCAN", TEXT_MUTED);
-        self.draw_text(320, 94, "[CIRCLE] EXIT", TEXT_MUTED);
-
-        let (status_text, status_color) = match &self.status {
-            AppStatus::Idle => (format!("READY (LAST: {})", self.last_sync_str), TEXT_MUTED),
-            AppStatus::Syncing => ("SYNCING IN PROGRESS...".into(), TEXT_ACCENT),
-            AppStatus::Success(msg) => (msg.clone(), TEXT_ACCENT),
-            AppStatus::Error(err) => (format!("ERROR: {}", err), 0xFF5555FF),
-        };
-        self.draw_text(20, 124, &status_text, status_color);
-        self.fill_rect(20, 150, SCREEN_W - 40, 2, HEADER_BG);
-
-        for (i, line) in self.logs.iter().enumerate() {
-            self.draw_text(20, 164 + i * 18, line, TEXT_WHITE);
-        }
-    }
-
-    unsafe fn draw_config_tab(&self) {
-        self.draw_text(
-            20,
-            66,
-            "[X] EDIT / ADD   [TRIANGLE] DELETE IGNORE   [O] EXIT",
-            TEXT_MUTED,
-        );
-
-        let rows = [
-            format!("DEVICE ID : {}", self.device_id),
-            format!("SERVER URL: {}", self.server_url),
-            "+ ADD IGNORE PATTERN...".to_string(),
-        ];
-
-        for (i, label) in rows.iter().enumerate() {
-            let y = 100 + i * 32;
-            if self.config_cursor == i {
-                self.fill_rect(16, y - 4, SCREEN_W - 32, 26, ROW_SELECTED);
-            }
-            let color = if i == 2 { TEXT_ACCENT } else { TEXT_WHITE };
-            self.draw_text(24, y, label, color);
-        }
-
-        self.draw_text(20, 240, "IGNORED PATHS:", TEXT_MUTED);
-        for (idx, pat) in self.ignore_list.iter().take(9).enumerate() {
-            let row_idx = 3 + idx;
-            let y = 268 + idx * 28;
-            if self.config_cursor == row_idx {
-                self.fill_rect(16, y - 4, SCREEN_W - 32, 24, ROW_SELECTED);
-            }
-            self.draw_text(36, y, &format!("- {}", pat), TEXT_WHITE);
-        }
-    }
-
-    unsafe fn fill_rect(&self, x: usize, y: usize, w: usize, h: usize, color: u32) {
-        let ptr = self.back_buf();
-        for py in y..(y + h).min(SCREEN_H) {
-            let row_start = py * SCREEN_STRIDE + x;
-            let row_end = (py * SCREEN_STRIDE + x + w).min(SCREEN_STRIDE * SCREEN_H);
-            if row_start < row_end {
-                std::slice::from_raw_parts_mut(ptr.add(row_start), row_end - row_start)
-                    .fill(color);
-            }
-        }
-    }
-
-    unsafe fn draw_text(&self, x0: usize, y0: usize, text: &str, color: u32) {
-        let ptr = self.back_buf();
-        for (col, ch) in text.bytes().enumerate() {
-            let cx = x0 + col * 16;
-            if cx + 16 >= SCREEN_W {
-                break;
-            }
-            let glyph = glyph_8x8(ch);
-            for (gy, bits) in glyph.iter().enumerate() {
-                for gx in 0..8 {
-                    if (bits >> gx) & 1 != 0 {
-                        for dy in 0..2 {
-                            for dx in 0..2 {
-                                let px = cx + gx * 2 + dx;
-                                let py = y0 + gy * 2 + dy;
-                                if px < SCREEN_W && py < SCREEN_H {
-                                    *ptr.add(py * SCREEN_STRIDE + px) = color;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
