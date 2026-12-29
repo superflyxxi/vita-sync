@@ -25,8 +25,6 @@ use vitasdk_sys::{
 #[no_mangle]
 pub static _newlib_heap_size_user: u32 = 16 * 1024 * 1024;
 
-const TIMESTAMP_BUFFER_MS: u64 = 10_000;
-
 pub fn keep_awake() {
     unsafe {
         sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
