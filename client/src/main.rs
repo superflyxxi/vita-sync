@@ -1,5 +1,6 @@
 mod config;
 mod font;
+mod games;
 mod gxm;
 mod ime;
 mod log;
@@ -10,12 +11,15 @@ mod ui;
 use config::{
     load_or_init_config, load_state, save_config, save_state, ClientConfig, LOG_FILE, STATE_DIR,
 };
+use games::{backup_single_game, discover_merged_games, restore_single_game};
 use log::log_msg;
 use scanner::build_manifest;
 use std::fs;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sync::run_sync;
-use ui::{init_ui, poll_action, set_last_sync, set_status, Action, AppStatus};
+use ui::{
+    init_ui, poll_action, set_games_list, set_last_sync, set_status, Action, AppStatus,
+};
 use vitasdk_sys::{
     sceAppUtilInit, sceKernelExitProcess, sceKernelPowerTick, sceNetCtlInit, sceNetInit,
     sceSysmoduleLoadModule, SceAppUtilBootParam, SceAppUtilInitParam, SceNetInitParam,
@@ -73,6 +77,78 @@ fn main() {
             Action::TriggerFullSync => {
                 execute_sync(&config, &account_id, &mut state, true);
             }
+            Action::RefreshGames => {
+                set_status(AppStatus::Syncing);
+                let merged = discover_merged_games(&config, &account_id);
+                set_games_list(merged);
+                set_status(AppStatus::Idle);
+            }
+            Action::BackupGame(game) => {
+                set_status(AppStatus::Syncing);
+                let agent = ureq::Agent::new_with_defaults();
+                match backup_single_game(&agent, &config, &account_id, &game) {
+                    Ok(count) => {
+                        let merged = discover_merged_games(&config, &account_id);
+                        set_games_list(merged);
+                        set_status(AppStatus::Success(format!(
+                            "BACKED UP {} ({} FILES)",
+                            game.name, count
+                        )));
+                    }
+                    Err(e) => {
+                        set_status(AppStatus::Error(e));
+                    }
+                }
+            }
+            Action::RestoreGame(game) => {
+                set_status(AppStatus::Syncing);
+                match restore_single_game(&config, &account_id, &game) {
+                    Ok(count) => {
+                        let merged = discover_merged_games(&config, &account_id);
+                        set_games_list(merged);
+                        set_status(AppStatus::Success(format!(
+                            "RESTORED {} ({} FILES)",
+                            game.name, count
+                        )));
+                    }
+                    Err(e) => {
+                        set_status(AppStatus::Error(e));
+                    }
+                }
+            }
+            Action::BackupAllGames(games) => {
+                set_status(AppStatus::Syncing);
+                let agent = ureq::Agent::new_with_defaults();
+                let mut backed_up = 0usize;
+                let mut failed = 0usize;
+
+                for g in &games {
+                    if !g.is_local {
+                        continue;
+                    }
+                    match backup_single_game(&agent, &config, &account_id, g) {
+                        Ok(_) => backed_up += 1,
+                        Err(e) => {
+                            failed += 1;
+                            log_msg(&format!("SKIP GAME {}: {}\n", g.name, e));
+                        }
+                    }
+                }
+
+                let merged = discover_merged_games(&config, &account_id);
+                set_games_list(merged);
+                if failed == 0 {
+                    set_status(AppStatus::Success(format!(
+                        "BACKED UP ALL ({} GAMES)",
+                        backed_up
+                    )));
+                } else {
+                    set_status(AppStatus::Error(format!(
+                        "PARTIAL: {} OK | {} SKIPPED",
+                        backed_up, failed
+                    )));
+                }
+            }
             Action::SaveConfig(updated) => {
                 if let Err(e) = save_config(&updated) {
                     set_status(AppStatus::Error(format!("SAVE FAILED: {}", e)));
@@ -94,7 +170,12 @@ fn main() {
     }
 }
 
-fn execute_sync(config: &ClientConfig, account_id: &str, state: &mut config::ClientState, force_full: bool) {
+fn execute_sync(
+    config: &ClientConfig,
+    account_id: &str,
+    state: &mut config::ClientState,
+    force_full: bool,
+) {
     set_status(AppStatus::Syncing);
     let since = if force_full { 0 } else { state.last_sync_at };
     log_msg(&format!(
