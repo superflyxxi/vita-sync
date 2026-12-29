@@ -1,9 +1,9 @@
 # Vita Sync
 Provides the ability to sync PS Vita data across devices in place of PS+ cloud saves.
 
-[Pending Features](https://github.com/superflyxxi/vita-sync/issues?q=is%3Aissue+state%3Aopen+label%3Aenhancement)
+[Pending Features](https://github.com/superflyxxi/vita-sync/issues?q=is%3Aissue+state%3Aopen+type%3AFeature)
 
-[Known Issues](https://github.com/superflyxxi/vita-sync/issues?q=is%3Aissue+state%3Aopen+label%3Abug)
+[Known Issues](https://github.com/superflyxxi/vita-sync/issues?q=is%3Aissue+state%3Aopen+type%3ABug)
 
 ## PS Vita App
 The PS Vita App starts up and syncs, by default, several saves to the server. The PS Vita should have its time set
