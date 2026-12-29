@@ -39,6 +39,8 @@ pub fn default_sync_dirs() -> BTreeMap<String, String> {
         ("retroflow-collections".into(), "ux0:/data/RetroFlow/COLLECTIONS".into()),
         ("retroflow-covers".into(), "ux0:/data/RetroFlow/COVERS".into()),
         ("retroflow-backgrounds".into(), "ux0:/data/RetroFlow/BACKGROUNDS".into()),
+        ("trophy-data".into(), "ur0:/user/00/trophy/data".into()),
+// conf is app confg        ("trophy-conf".into(), "ur0:/user/00/trophy/conf".into()),
     ])
 }
 
