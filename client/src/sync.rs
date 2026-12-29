@@ -47,8 +47,7 @@ pub fn run_sync(
     account_id: &str,
     last_sync_at: u64,
     manifest: &[FileEntry],
-) -> SyncResult<(usize, usize, u64)> {
-    // Reuse a single ureq::Agent across diff, uploads, and downloads for TCP keep-alive
+) -> SyncResult<(usize, usize, usize, u64)> {
     let agent = ureq::Agent::new_with_defaults();
 
     let diff_url = format!("{}/api/{}/sync/diff", config.server_url, account_id);
@@ -87,6 +86,10 @@ pub fn run_sync(
 
     let total_up = upload_queue.len();
     let total_down = download_queue.len();
+    let mut up_ok = 0usize;
+    let mut down_ok = 0usize;
+    let mut failed = 0usize;
+
     log_msg(&format!("Queue: {} upload, {} download\n", total_up, total_down));
 
     for (i, logical_path) in upload_queue.iter().enumerate() {
@@ -94,29 +97,40 @@ pub fn run_sync(
         if let Some(local_path) = resolve_local_path(&config.sync_dirs, logical_path) {
             let mtime_ms = mtime_map.get(logical_path.as_str()).copied().unwrap_or(0);
             log_msg(&format!("[UP {}/{}] {}\n", i + 1, total_up, logical_path));
-            upload_file(&agent, config, account_id, logical_path, &local_path, mtime_ms)?;
+            match upload_file(&agent, config, account_id, logical_path, &local_path, mtime_ms) {
+                Ok(_) => up_ok += 1,
+                Err(e) => {
+                    failed += 1;
+                    log_msg(&format!("SKIP UP {}: {}\n", logical_path, e));
+                }
+            }
         }
     }
 
-    // Allocate one 32 KiB buffer to reuse across all file downloads
     let mut dl_buf = vec![0u8; IO_BUF_SIZE];
 
     for (i, logical_path) in download_queue.iter().enumerate() {
         crate::keep_awake();
         if let Some(local_path) = resolve_local_path(&config.sync_dirs, logical_path) {
             log_msg(&format!("[DN {}/{}] {}\n", i + 1, total_down, logical_path));
-            download_file_in_place(
+            match download_file_in_place(
                 &agent,
                 config,
                 account_id,
                 logical_path,
                 &local_path,
                 &mut dl_buf,
-            )?;
+            ) {
+                Ok(_) => down_ok += 1,
+                Err(e) => {
+                    failed += 1;
+                    log_msg(&format!("SKIP DN {}: {}\n", logical_path, e));
+                }
+            }
         }
     }
 
-    Ok((total_up, total_down, diff.server_time))
+    Ok((up_ok, down_ok, failed, diff.server_time))
 }
 
 fn upload_file(

@@ -107,19 +107,24 @@ fn execute_sync(config: &ClientConfig, account_id: &str, state: &mut config::Cli
     log_msg(&format!("Total scanned files: {}\n", manifest.len()));
 
     match run_sync(config, account_id, since, &manifest) {
-        Ok((up, down, server_time)) => {
-            let raw_ts = if server_time > 0 {
-                server_time
-            } else {
-                scan_started_at
-            };
-            state.last_sync_at = raw_ts.saturating_sub(TIMESTAMP_BUFFER_MS);
-            let _ = save_state(state);
-            set_last_sync(&state.last_sync_at.to_string());
+        Ok((up, down, failed, server_time)) => {
+            if failed == 0 {
+                state.last_sync_at = if server_time > 0 {
+                    server_time
+                } else {
+                    scan_started_at
+                };
+                let _ = save_state(state);
+                set_last_sync(&state.last_sync_at.to_string());
 
-            let summary = format!("DONE! UP: {} | DOWN: {}", up, down);
-            set_status(AppStatus::Success(summary.clone()));
-            log_msg(&format!("{}\n", summary));
+                let summary = format!("DONE! UP: {} | DOWN: {}", up, down);
+                set_status(AppStatus::Success(summary.clone()));
+                log_msg(&format!("{}\n", summary));
+            } else {
+                let summary = format!("PARTIAL: UP {} | DN {} | SKIP {}", up, down, failed);
+                set_status(AppStatus::Error(summary.clone()));
+                log_msg(&format!("{} (last_sync_at not updated)\n", summary));
+            }
         }
         Err(e) => {
             let err_str = format!("{}", e);
