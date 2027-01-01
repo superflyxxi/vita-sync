@@ -55,7 +55,7 @@ pub unsafe fn draw(ui: &UiState, buf: *mut u32) {
             ),
             TEXT_ACCENT,
         ),
-        AppStatus::Syncing => ("TRANSFER IN PROGRESS...".into(), TEXT_ACCENT),
+        AppStatus::Syncing => ("TRANSFER IN PROGRESS... [O] ABORT".into(), TEXT_ACCENT),
         AppStatus::Success(msg) => (msg.clone(), TEXT_ACCENT),
         AppStatus::Error(err) => (format!("ERROR: {}", err), TEXT_ERROR),
     };

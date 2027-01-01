@@ -8,7 +8,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 use url::Url;
 use vitasdk_sys::{
-    sceIoDclose, sceIoDopen, sceIoDread, SceIoDirent, SCE_S_IFDIR, SCE_S_IFMT,
+    sceCtrlPeekBufferPositive, sceIoDclose, sceIoDopen, sceIoDread, SceCtrlData, SceIoDirent,
+    SCE_CTRL_CIRCLE, SCE_S_IFDIR, SCE_S_IFMT,
 };
 
 const IO_BUF_SIZE: usize = 32 * 1024;
@@ -16,6 +17,14 @@ const IO_BUF_SIZE: usize = 32 * 1024;
 #[derive(Deserialize)]
 struct GameFileList {
     files: Vec<String>,
+}
+
+fn is_abort_pressed() -> bool {
+    let mut pad: SceCtrlData = unsafe { std::mem::zeroed() };
+    unsafe {
+        sceCtrlPeekBufferPositive(0, &mut pad, 1);
+    }
+    (pad.buttons & SCE_CTRL_CIRCLE) != 0
 }
 
 fn build_game_url(server_url: &str, account_id: &str, logical_path: &str) -> Result<String, String> {
@@ -65,6 +74,22 @@ fn collect_game_files(
     unsafe { sceIoDclose(dfd) };
 }
 
+struct AbortableReader<R> {
+    inner: R,
+}
+
+impl<R: Read> Read for AbortableReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if is_abort_pressed() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "Aborted by user",
+            ));
+        }
+        self.inner.read(buf)
+    }
+}
+
 pub fn backup_single_game(
     agent: &ureq::Agent,
     config: &ClientConfig,
@@ -86,15 +111,24 @@ pub fn backup_single_game(
     }
 
     for (i, (logical, local)) in files.iter().enumerate() {
-        crate::keep_awake();
+        if is_abort_pressed() {
+            return Err("Aborted by user".into());
+        }
         log_msg(&format!("[BAK {}/{}] {}\n", i + 1, files.len(), logical));
         let url = build_game_url(&config.server_url, account_id, logical)?;
         let file = File::open(local).map_err(|e| e.to_string())?;
+        let reader = AbortableReader { inner: file };
         agent
             .put(&url)
             .header("X-Device-Id", &config.device_id)
-            .send(ureq::SendBody::from_owned_reader(file))
-            .map_err(|e| e.to_string())?;
+            .send(ureq::SendBody::from_owned_reader(reader))
+            .map_err(|e| {
+                if is_abort_pressed() || e.to_string().contains("Aborted by user") {
+                    "Aborted by user".to_string()
+                } else {
+                    e.to_string()
+                }
+            })?;
     }
 
     Ok(files.len())
@@ -133,6 +167,9 @@ pub fn restore_single_game(
 
     for (i, logical) in payload.files.iter().enumerate() {
         crate::keep_awake();
+        if is_abort_pressed() {
+            return Err("Aborted by user".into());
+        }
         log_msg(&format!("[RST {}/{}] {}\n", i + 1, payload.files.len(), logical));
 
         // Expected logical format: "<prefix>/<sub_key>/<rel_path>"
@@ -165,6 +202,9 @@ pub fn restore_single_game(
             .map_err(|e| e.to_string())?;
 
         loop {
+            if is_abort_pressed() {
+                return Err("Aborted by user".into());
+            }
             crate::keep_awake();
             let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
             if n == 0 {
