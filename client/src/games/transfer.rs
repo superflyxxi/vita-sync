@@ -76,12 +76,13 @@ pub fn backup_single_game(
     }
 
     let mut files = Vec::new();
-    let logical_root = format!("{}/{}", game.prefix, game.name);
-
-    if game.is_dir {
-        collect_game_files(&game.full_path, &game.full_path, &logical_root, &mut files);
-    } else {
-        files.push((logical_root, game.full_path.clone()));
+    for (sub_key, local_root) in &game.locations {
+        let logical_root = format!("{}/{}/{}", game.prefix, sub_key, game.name);
+        if game.is_dir {
+            collect_game_files(local_root, local_root, &logical_root, &mut files);
+        } else if Path::new(local_root).exists() {
+            files.push((logical_root, local_root.clone()));
+        }
     }
 
     for (i, (logical, local)) in files.iter().enumerate() {
@@ -104,6 +105,11 @@ pub fn restore_single_game(
     account_id: &str,
     game: &GameEntry,
 ) -> Result<usize, String> {
+    let dir_cfg = config
+        .game_dirs
+        .get(&game.prefix)
+        .ok_or_else(|| format!("Unknown game_dirs prefix: {}", game.prefix))?;
+
     let agent = ureq::Agent::new_with_defaults();
     let mut list_url = Url::parse(&config.server_url).map_err(|e| e.to_string())?;
     list_url
@@ -123,18 +129,26 @@ pub fn restore_single_game(
     }
 
     let mut buf = vec![0u8; IO_BUF_SIZE];
-    let prefix_strip = format!("{}/{}/", game.prefix, game.name);
+    let prefix_head = format!("{}/", game.prefix);
 
     for (i, logical) in payload.files.iter().enumerate() {
         crate::keep_awake();
         log_msg(&format!("[RST {}/{}] {}\n", i + 1, payload.files.len(), logical));
 
-        let local_target = if game.is_dir {
-            let rel = logical.strip_prefix(&prefix_strip).unwrap_or(&game.name);
-            format!("{}/{}", game.full_path, rel)
-        } else {
-            game.full_path.clone()
-        };
+        // Expected logical format: "<prefix>/<sub_key>/<rel_path>"
+        let after_prefix = logical
+            .strip_prefix(&prefix_head)
+            .ok_or_else(|| format!("Unexpected path: {}", logical))?;
+        let (sub_key, rel_path) = after_prefix
+            .split_once('/')
+            .ok_or_else(|| format!("Missing sub_key in path: {}", logical))?;
+
+        let root_path = dir_cfg
+            .paths
+            .get(sub_key)
+            .ok_or_else(|| format!("No local path configured for {}.{}", game.prefix, sub_key))?;
+
+        let local_target = format!("{}/{}", root_path.trim_end_matches('/'), rel_path);
 
         if let Some(parent) = Path::new(&local_target).parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
