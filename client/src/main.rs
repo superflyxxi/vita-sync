@@ -121,13 +121,20 @@ fn main() {
                 let agent = ureq::Agent::new_with_defaults();
                 let mut backed_up = 0usize;
                 let mut failed = 0usize;
+                let mut aborted = false;
 
                 for g in &games {
-                    if !g.is_local {
+                    // Only back up games that exist locally and are NOT already on remote
+                    if !g.is_local || g.is_remote {
                         continue;
                     }
                     match backup_single_game(&agent, &config, &account_id, g) {
                         Ok(_) => backed_up += 1,
+                        Err(e) if e == "Aborted by user" => {
+                            aborted = true;
+                            log_msg("Backup all aborted by user.\n");
+                            break;
+                        }
                         Err(e) => {
                             failed += 1;
                             log_msg(&format!("SKIP GAME {}: {}\n", g.name, e));
@@ -135,11 +142,19 @@ fn main() {
                     }
                 }
 
+                // Consume held CIRCLE button so aborting doesn't exit the app
+                prev_buttons |= vitasdk_sys::SCE_CTRL_CIRCLE;
+
                 let merged = discover_merged_games(&config, &account_id);
                 set_games_list(merged);
-                if failed == 0 {
+                if aborted {
+                    set_status(AppStatus::Error(format!(
+                        "ABORTED ({} BACKED UP)",
+                        backed_up
+                    )));
+                } else if failed == 0 {
                     set_status(AppStatus::Success(format!(
-                        "BACKED UP ALL ({} GAMES)",
+                        "BACKED UP NEW ({} GAMES)",
                         backed_up
                     )));
                 } else {
