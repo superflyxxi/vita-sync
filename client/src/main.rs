@@ -24,6 +24,9 @@ use vitasdk_sys::{
 
 #[no_mangle]
 pub static _newlib_heap_size_user: u32 = 16 * 1024 * 1024;
+#[used]
+#[link_section = ".rodata.pad"]
+static SEGMENT_PAD: [u8; 2560] = [0xAA; 2560];
 
 pub fn keep_awake() {
     unsafe {
