@@ -33,7 +33,7 @@ struct StoredConfig {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct GameDirConfig {
-    pub path: String,
+    pub paths: BTreeMap<String, String>,
     pub files: bool,
     #[serde(default)]
     pub ignore: Vec<String>,
@@ -57,41 +57,21 @@ pub fn default_sync_dirs() -> BTreeMap<String, String> {
 pub fn default_game_dirs() -> BTreeMap<String, GameDirConfig> {
     BTreeMap::from([
         (
-            "retroflow-roms".into(),
+            "vita".into(),
             GameDirConfig {
-                path: "ux0:/data/RetroFlow/ROMS".into(),
-                files: true,
-                ignore: vec!["*.srm".into()],
-            },
-        ),
-        (
-            "vita-app".into(),
-            GameDirConfig {
-                path: "ux0:/app".into(),
+                paths: BTreeMap::from([
+                    ("app".into(), "ux0:/app".into()),
+                    ("appcont".into(), "ux0:/appcont".into()),
+                    ("appmeta".into(), "ux0:/appmeta".into()),
+                ]),
                 files: false,
                 ignore: Vec::new(),
             },
         ),
         (
-            "vita-appcont".into(),
+            "psp".into(),
             GameDirConfig {
-                path: "ux0:/appcont".into(),
-                files: false,
-                ignore: Vec::new(),
-            },
-        ),
-        (
-            "vita-appmeta".into(),
-            GameDirConfig {
-                path: "ux0:/appmeta".into(),
-                files: false,
-                ignore: Vec::new(),
-            },
-        ),
-        (
-            "psp-game".into(),
-            GameDirConfig {
-                path: "ux0:/pspemu/PSP/GAME".into(),
+                paths: BTreeMap::from([("game".into(), "ux0:/pspemu/PSP/GAME".into())]),
                 files: false,
                 ignore: Vec::new(),
             },
@@ -99,9 +79,17 @@ pub fn default_game_dirs() -> BTreeMap<String, GameDirConfig> {
         (
             "psp-iso".into(),
             GameDirConfig {
-                path: "ux0:/pspemu/PSP/ISO".into(),
+                paths: BTreeMap::from([("iso".into(), "ux0:/pspemu/PSP/ISO".into())]),
                 files: true,
                 ignore: Vec::new(),
+            },
+        ),
+        (
+            "retroflow-roms".into(),
+            GameDirConfig {
+                paths: BTreeMap::from([("roms".into(), "ux0:/data/RetroFlow/ROMS".into())]),
+                files: true,
+                ignore: vec!["*.srm".into()],
             },
         ),
     ])

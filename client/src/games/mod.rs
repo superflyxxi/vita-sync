@@ -8,7 +8,7 @@ pub use transfer::{backup_single_game, restore_single_game};
 pub struct GameEntry {
     pub prefix: String,
     pub name: String,
-    pub full_path: String,
+    pub locations: Vec<(String, String)>, // (sub_key, full_local_path)
     pub is_dir: bool,
     pub is_local: bool,
     pub is_remote: bool,
