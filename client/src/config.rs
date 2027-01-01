@@ -18,7 +18,7 @@ pub struct ClientConfig {
     pub server_url: String,
     pub device_id: String,
     pub sync_dirs: BTreeMap<String, String>,
-    pub game_dirs: BTreeMap<String, String>,
+    pub game_dirs: BTreeMap<String, GameDirConfig>,
     pub ignore: Vec<String>,
 }
 
@@ -27,8 +27,16 @@ struct StoredConfig {
     server_url: Option<String>,
     device_id: Option<String>,
     sync_dirs: Option<BTreeMap<String, String>>,
-    game_dirs: Option<BTreeMap<String, String>>,
+    game_dirs: Option<BTreeMap<String, GameDirConfig>>,
     ignore: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct GameDirConfig {
+    pub path: String,
+    pub files: bool,
+    #[serde(default)]
+    pub ignore: Vec<String>,
 }
 
 pub fn default_sync_dirs() -> BTreeMap<String, String> {
@@ -46,14 +54,56 @@ pub fn default_sync_dirs() -> BTreeMap<String, String> {
     ])
 }
 
-pub fn default_game_dirs() -> BTreeMap<String, String> {
+pub fn default_game_dirs() -> BTreeMap<String, GameDirConfig> {
     BTreeMap::from([
-        ("retroflow".into(), "ux0:/data/RetroFlow/ROMS".into()),
-        ("vita-app".into(), "ux0:/app".into()),
-        ("vita-appcont".into(), "ux0:/appcont".into()),
-        ("vita-appmeta".into(), "ux0:/appmeta".into()),
-        ("psp".into(), "ux0:/pspemu/PSP/GAME".into()),
-        ("psp-iso".into(), "ux0:/pspemu/PSP/ISO".into()),
+        (
+            "retroflow-roms".into(),
+            GameDirConfig {
+                path: "ux0:/data/RetroFlow/ROMS".into(),
+                files: true,
+                ignore: vec!["*.srm".into()],
+            },
+        ),
+        (
+            "vita-app".into(),
+            GameDirConfig {
+                path: "ux0:/app".into(),
+                files: false,
+                ignore: Vec::new(),
+            },
+        ),
+        (
+            "vita-appcont".into(),
+            GameDirConfig {
+                path: "ux0:/appcont".into(),
+                files: false,
+                ignore: Vec::new(),
+            },
+        ),
+        (
+            "vita-appmeta".into(),
+            GameDirConfig {
+                path: "ux0:/appmeta".into(),
+                files: false,
+                ignore: Vec::new(),
+            },
+        ),
+        (
+            "psp-game".into(),
+            GameDirConfig {
+                path: "ux0:/pspemu/PSP/GAME".into(),
+                files: false,
+                ignore: Vec::new(),
+            },
+        ),
+        (
+            "psp-iso".into(),
+            GameDirConfig {
+                path: "ux0:/pspemu/PSP/ISO".into(),
+                files: true,
+                ignore: Vec::new(),
+            },
+        ),
     ])
 }
 
